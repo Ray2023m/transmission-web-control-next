@@ -19,7 +19,6 @@ Transmission 的浏览器管理界面（Web UI 主题），通信层采用 Trans
 
 ![白天模式与系统配置](docs/screenshot-light.svg)
 
-
 替换 Tracker 对话框：
 
 ![替换 Tracker 对话框](docs/screenshot-tracker.svg)
