@@ -63,11 +63,7 @@ volumes:
 - 保留 MIT 许可证及原作者版权声明，见 [LICENSE](LICENSE)。
 - RPC 协议依据 Transmission 官方规范：<https://github.com/transmission/transmission/blob/main/docs/rpc-spec.md>
 
-## 本地验证
 
-```bash
-node test/test.js   # mock 新协议 RPC，107 项断言
-```
 
 ## 更新日志
 
