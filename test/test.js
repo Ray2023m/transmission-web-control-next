@@ -206,6 +206,11 @@ server.listen(0, async () => {
        appjs.includes('" 做种"') && appjs.includes('"可用空间 " + state._free'));
     ok("status icons mapped", ["tr-icon-home","tr-icon-download","tr-icon-pause2","tr-icon-upload","tr-icon-data-check","tr-icon-actively","tr-icon-errors","tr-icon-warning"].every(c => appjs.includes(c) && navCss.includes("." + c + ":before")));
     ok("nav counts right-aligned plain numbers (preview)", appjs.includes('class="cnt') && navCss.includes(".nav-item .cnt{margin-left:auto") && !appjs.includes("totalSize > 0 ? F.size(totalSize)"));
+    ok("status rows flush aligned (checking/active/error depth 0, uniform icon box)",
+       appjs.includes('navItem("status", "active", "活动中", c.active, null, NAV_ICONS.active, 0, false)') &&
+       appjs.includes('navItem("status", "error", "错误", c.error, null, NAV_ICONS.error, 0, false)') &&
+       navCss.includes(".tree .iconfont{margin:0;flex:0 0 18px;width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center") &&
+       navCss.includes("gap:9px;line-height:21px;min-height:31px"));
     ok("left width drag persisted with bounds", appjs.includes("trwc-left-width") && appjs.includes("MIN = 160") && appjs.includes("MAX = 560"));
     ok("detail split + toggle", navHtml.includes('id="detail-split"') && navHtml.includes('id="detail-toggle"') && navHtml.includes('id="detail-meta"'));
     ok("detail height/collapse persisted with bounds", appjs.includes("trwc-detail-height") && appjs.includes("trwc-detail-collapsed") && navCss.includes("#detail.collapsed #detail-body{display:none}"));

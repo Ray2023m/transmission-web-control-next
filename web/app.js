@@ -338,11 +338,11 @@ function renderNav(list) {
       return html;
     }).join("") +
     (c.checking + c.checkwait > 0
-      ? navItem("status", "checking", "正在校验", c.checking, null, NAV_ICONS.checking, 1, true) : "") +
+      ? navItem("status", "checking", "正在校验", c.checking, null, NAV_ICONS.checking, 0, false) : "") +
     (c.active > 0
-      ? navItem("status", "active", "活动中", c.active, null, NAV_ICONS.active, 1, true) : "") +
+      ? navItem("status", "active", "活动中", c.active, null, NAV_ICONS.active, 0, false) : "") +
     (c.error > 0
-      ? navItem("status", "error", "错误", c.error, null, NAV_ICONS.error, 1, true) : "");
+      ? navItem("status", "error", "错误", c.error, null, NAV_ICONS.error, 0, false) : "");
   function group(el, obj, type) {
     var ks = Object.keys(obj).sort();
     $(el).innerHTML = ks.map(function (k, i) {
