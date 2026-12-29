@@ -7,9 +7,8 @@ Transmission 的浏览器管理界面（Web UI 主题），通信层采用 Trans
 > **AI 驱动开发（AI-driven development）**：本项目由 AI 编写与维护，经人工验收后发布。代码、测试与文档均由 AI 生成，功能与显示口径逐项对照原项目源码与 Transmission 官方规范核实。
 
 ## 界面截图
-居中登录页：
 
-![居中登录页](docs/screenshot-login.svg)
+截图使用示例数据。
 
 黑夜模式主界面：
 
@@ -18,6 +17,10 @@ Transmission 的浏览器管理界面（Web UI 主题），通信层采用 Trans
 白天模式与系统配置：
 
 ![白天模式与系统配置](docs/screenshot-light.svg)
+
+居中登录页：
+
+![居中登录页](docs/screenshot-login.svg)
 
 替换 Tracker 对话框：
 
@@ -63,9 +66,22 @@ volumes:
 - 保留 MIT 许可证及原作者版权声明，见 [LICENSE](LICENSE)。
 - RPC 协议依据 Transmission 官方规范：<https://github.com/transmission/transmission/blob/main/docs/rpc-spec.md>
 
+## 本地验证
 
+```bash
+node test/test.js   # mock 新协议 RPC，108 项断言
+```
 
 ## 更新日志
+
+### v1.2.1（2026-12-29）
+
+- 替换 Tracker 预览示例分成两行：第一行旧地址、第二行新地址；
+  passkey/authkey 脱敏显示，只露前 4 位（实际写回不受影响）。
+- 中文字号再下调一档（正文 11.5px、列表种子名 12px）。
+- 左栏恢复 v1.1.1 显示内容：分组「导航 → 服务器分布 → 数据目录 →
+  标签 → 数据统计」，状态项名称与顺序全常显（含正在校验），
+  「全部」与服务器分布恢复总大小显示；新界面样式保留。
 
 ### v1.2.0（2026-12-29）
 
