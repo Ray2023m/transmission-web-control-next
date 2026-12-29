@@ -679,19 +679,6 @@ document.querySelectorAll("#toolbar button[data-act]").forEach(function (btn) {
     else if (a === "config") openConfig();
   };
 });
-/* 次要操作默认隐藏在「更多」菜单里，点开出现，点项/点外/Esc 关闭 */
-function hideMoreMenu() { $("#more-menu").hidden = true; }
-$("#btn-more").onclick = function (e) {
-  e.stopPropagation();
-  $("#more-menu").hidden = !$("#more-menu").hidden;
-};
-$("#more-menu").addEventListener("click", function () { hideMoreMenu(); });
-document.addEventListener("click", function (e) {
-  if (!e.target.closest || !e.target.closest("#more-wrap")) hideMoreMenu();
-});
-document.addEventListener("keydown", function (e) {
-  if (e.key === "Escape") hideMoreMenu();
-});
 $("#btn-about").onclick = function () { openDlg("#dlg-about"); };
 $("#add-ok").onclick = function () {
   var dir = $("#add-dir").value.trim(), paused = $("#add-paused").checked;

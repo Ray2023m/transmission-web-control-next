@@ -12,14 +12,6 @@ body{margin:0;color:#000;background:#fff;display:flex;flex-direction:column;heig
 #toolbar button:hover{background:#eaf2ff;color:#000}
 #toolbar button.on{background:#ffe48d}
 #toolbar .sep{width:3px;height:24px;color:#808080;border-left:1px solid #ccc;margin:0 4px}
-/* 次要操作默认隐藏，点「更多」展开（旧主题隐藏按钮思路，原观感） */
-#more-wrap{position:relative;display:inline-flex}
-#more-menu{position:absolute;top:calc(100% + 2px);left:0;z-index:1000;min-width:160px;background:#fff;border:1px solid #95B8E7;box-shadow:2px 2px 5px rgba(0,0,0,.2);padding:2px;display:flex;flex-direction:column}
-#more-menu[hidden]{display:none}
-#more-menu button{background:none;border:none;border-radius:0;text-align:left;padding:4px 18px 4px 24px;white-space:nowrap}
-#more-menu button:hover{background:#eaf2ff}
-#more-menu button.on{background:#ffe48d}
-#more-menu .more-sep{border-top:1px solid #ccc;margin:3px 2px}
 #btn-about{color:#444;background:linear-gradient(to bottom,#ffffff 0,#eeeeee 100%);border:1px solid #bbb;border-radius:5px;padding:1px 10px;cursor:pointer}
 #btn-about:hover{background:#eaf2ff;color:#000}
 .about-body{margin:8px 16px;color:#444;line-height:1.6}

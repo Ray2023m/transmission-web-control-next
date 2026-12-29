@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Transmission WEB 控制器（新协议重写版）</title>
-<link rel="stylesheet" href="style.css?v=20261229-statold">
+<link rel="stylesheet" href="style.css?v=20261229-flatbar">
 </head>
 <body>
 <header id="topbar">
@@ -14,20 +14,13 @@
     <button data-act="start" title="开始选中">▶ 开始</button>
     <button data-act="stop" title="暂停选中">⏸ 暂停</button>
     <button data-act="remove" title="删除选中">✕ 删除</button>
-    <span id="more-wrap">
-      <button id="btn-more" title="更多操作">更多 ▾</button>
-      <span id="more-menu" hidden>
-        <button data-act="verify" title="重新校验">校验</button>
-        <button data-act="reannounce" title="重新汇报 Tracker">汇报</button>
-        <button data-act="rename" title="重命名">重命名</button>
-        <button data-act="location" title="更改下载目录">改目录</button>
-        <span class="more-sep"></span>
-        <button data-act="start-all">全部开始</button>
-        <button data-act="stop-all">全部暂停</button>
-        <span class="more-sep"></span>
-        <button data-act="alt-speed" id="btn-alt" title="备用速度（乌龟模式）">🐢 备用速度</button>
-      </span>
-    </span>
+    <button data-act="verify" title="重新校验">校验</button>
+    <button data-act="reannounce" title="重新汇报 Tracker">汇报</button>
+    <button data-act="rename" title="重命名">重命名</button>
+    <button data-act="location" title="更改下载目录">改目录</button>
+    <button data-act="start-all">全部开始</button>
+    <button data-act="stop-all">全部暂停</button>
+    <button data-act="alt-speed" id="btn-alt" title="备用速度（乌龟模式）">🐢 备用速度</button>
     <span class="sep"></span>
     <button data-act="config">⚙ 配置</button>
     <button data-act="reload">↻ 刷新</button>
@@ -170,8 +163,8 @@
 </dialog>
 
 <div id="toast"></div>
-<script src="rpc.js?v=20261229-statold"></script>
-<script src="format.js?v=20261229-statold"></script>
-<script src="app.js?v=20261229-statold"></script>
+<script src="rpc.js?v=20261229-flatbar"></script>
+<script src="format.js?v=20261229-flatbar"></script>
+<script src="app.js?v=20261229-flatbar"></script>
 </body>
 </html>

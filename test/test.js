@@ -175,14 +175,15 @@ server.listen(0, async () => {
     ok("statistics group last", navHtml.indexOf('data-group="statistics"') > navHtml.indexOf('data-group="labels"'));
     ok("iconfont + tree sprite embedded", navCss.includes("@font-face") && navCss.includes("data:font/woff;base64") && navCss.includes("data:image/png;base64"));
     ok("selected nav blue highlight (old theme)", navCss.includes(".nav-item.on{background:#3399ff;color:#fff}"));
-    ok("secondary actions hidden in more menu, primary kept, original look",
-       navHtml.includes('id="btn-more"') && navHtml.includes('id="more-menu" hidden') &&
-       navHtml.indexOf('data-act="verify"') > navHtml.indexOf('id="more-menu"') &&
-       navHtml.indexOf('data-act="alt-speed"') > navHtml.indexOf('id="more-menu"') &&
-       navHtml.indexOf('data-act="add"') < navHtml.indexOf('id="more-wrap"') &&
-       navHtml.indexOf('data-act="config"') > navHtml.indexOf('id="more-wrap"') &&
-       appjs.includes('$("#btn-more")') && appjs.includes("hideMoreMenu") &&
-       navCss.includes("#more-menu[hidden]{display:none}") &&
+    ok("all toolbar actions flat, no more menu, about kept",
+       !navHtml.includes('id="btn-more"') && !navHtml.includes('id="more-menu"') &&
+       !navHtml.includes('id="more-wrap"') && !appjs.includes("hideMoreMenu") &&
+       !navCss.includes("#more-menu") &&
+       ["add","start","stop","remove","verify","reannounce","rename","location","start-all","stop-all","alt-speed","config","reload"]
+         .every(a => navHtml.includes('data-act="' + a + '"')) &&
+       navHtml.indexOf('data-act="verify"') > navHtml.indexOf('data-act="remove"') &&
+       navHtml.indexOf('data-act="alt-speed"') < navHtml.indexOf('data-act="config"') &&
+       navHtml.includes('id="btn-about"') && appjs.includes('$("#btn-about")') &&
        navCss.includes("linear-gradient(to bottom,#EFF5FF"));
     ok("status icons mapped", ["tr-icon-home","tr-icon-download","tr-icon-pause2","tr-icon-upload","tr-icon-data-check","tr-icon-actively","tr-icon-errors","tr-icon-warning"].every(c => appjs.includes(c) && navCss.includes("." + c + ":before")));
     ok("nav right size is total size, free space statusbar only", appjs.includes("totalSize > 0 ? F.size(totalSize)") && !appjs.includes("state.freeSpace") && navCss.includes(".nav-item .free{flex:none;margin-left:auto"));
