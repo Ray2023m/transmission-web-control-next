@@ -373,6 +373,23 @@ server.listen(0, async () => {
        appjs.includes('$("#top-down").textContent = F.speed(sumDown)') &&
        appjs.includes('$("#subtitle").textContent'));
 
+    ok("dialog redesign: tracker segmented scope + preview card",
+       navHtml.includes('class="dlg-head"') && navHtml.includes("全部种子") &&
+       navHtml.includes('class="tr-arrow"') &&
+       navCss.includes("#dlg-tracker-replace .tr-scope input:checked+span") &&
+       navCss.includes("#tr-preview:has(.tr-hit)") &&
+       appjs.includes('class="tr-hit"'));
+    ok("dialog redesign: config groups switches info bar version pill",
+       navHtml.includes('id="cfg-version-pill"') &&
+       appjs.includes("CONFIG_GROUPS") && appjs.includes('class="switch"') &&
+       appjs.includes('class="cfg-info"') && appjs.includes("下载目录可用空间") &&
+       navCss.includes(".switch input:checked+span") && navCss.includes(".cfg-group{"));
+    ok("about redesign: transparent logo reused, old-theme links",
+       navHtml.includes('id="about-logo"') && navHtml.includes("项目主页") &&
+       navHtml.includes("检查更新") && navHtml.includes("原主题") &&
+       navHtml.includes('id="about-tr-version"') &&
+       appjs.includes('$("#about-logo")') && appjs.includes("img.src = src.src") &&
+       navCss.includes(".about-hero{"));
     console.log("\n--- sample wire requests ---");
     requests.slice(0, 4).forEach(r => console.log(JSON.stringify(r)));
     console.log(`\nALL ${pass} TESTS PASS`);

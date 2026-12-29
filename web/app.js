@@ -866,7 +866,15 @@ function showQueueMenu(btn) {
     el.onclick = function () { hideCtxMenu(); act(el.dataset.act, ids); };
   });
 }
-$("#btn-about").onclick = function () { openDlg("#dlg-about"); };
+$("#btn-about").onclick = function () {
+  var img = $("#about-logo"), src = $("#logo-icon");
+  if (img && src && !img.src) img.src = src.src; // reuse embedded transparent gear logo
+  var s = state.session;
+  $("#about-tr-version").textContent = s && s.version
+    ? "Transmission " + s.version + " · RPC " + (s.rpc_version_semver || "-")
+    : "Transmission · RPC";
+  openDlg("#dlg-about");
+};
 $("#add-ok").onclick = function () {
   var dir = $("#add-dir").value.trim(), paused = $("#add-paused").checked;
   var url = $("#add-url").value.trim(), files = $("#add-file").files;
@@ -933,20 +941,83 @@ var CONFIG_FIELDS = [
   ["cache_size_mib", "缓存 MiB", "num"],
   ["blocklist_enabled", "启用黑名单", "bool"], ["blocklist_url", "黑名单 URL", "text"]
 ];
+/* Config dialog layout (preview redesign): info bar + grouped rows,
+   booleans as switches, limit rows merge switch + value + unit.
+   Rendering only -- ids/types come from CONFIG_FIELDS and saving
+   below is unchanged. Every CONFIG_FIELDS entry renders once. */
+var CONFIG_GROUPS = [
+  ["目录", [
+    ["text", "download_dir"], ["text", "incomplete_dir"], ["bool", "incomplete_dir_enabled"]
+  ]],
+  ["行为", [
+    ["bool2", "start_added_torrents", "rename_partial_files"],
+    ["bool2", "trash_original_torrent_files", "peer_port_random_on_start"]
+  ]],
+  ["限速与做种", [
+    ["limit", "下载限速", "speed_limit_down_enabled", "speed_limit_down", "kB/s"],
+    ["limit", "上传限速", "speed_limit_up_enabled", "speed_limit_up", "kB/s"],
+    ["pair", "备用限速", "alt_speed_down", "下 kB/s", "alt_speed_up", "上 kB/s"],
+    ["limit", "分享率限制", "seed_ratio_limited", "seed_ratio_limit", "倍"],
+    ["limit", "做种空闲限制", "idle_seeding_limit_enabled", "idle_seeding_limit", "分钟"]
+  ]],
+  ["队列与连接", [
+    ["limit", "下载队列", "download_queue_enabled", "download_queue_size", "个"],
+    ["limit", "做种队列", "seed_queue_enabled", "seed_queue_size", "个"],
+    ["pair", "连接数", "peer_limit_global", "全局", "peer_limit_per_torrent", "单种"]
+  ]],
+  ["网络与高级", [
+    ["num", "peer_port", ""], ["bool", "port_forwarding_enabled"],
+    ["bool2", "dht_enabled", "pex_enabled"], ["bool", "lpd_enabled"],
+    ["select", "encryption"], ["num", "cache_size_mib", ""],
+    ["bool", "blocklist_enabled"], ["text", "blocklist_url"]
+  ]]
+];
 function openConfig() {
   rpc("session_get", {}).then(function (s) {
     state.session = s;
+    var def = {};
+    CONFIG_FIELDS.forEach(function (f) { def[f[0]] = f; });
+    function switchHtml(k) {
+      return '<label class="switch"><input type="checkbox" id="cfg-' + k + '"' +
+        (s[k] ? " checked" : "") + '><span></span></label>';
+    }
+    function numHtml(k) {
+      return '<input class="cfg-num" type="text" inputmode="decimal" id="cfg-' + k +
+        '" value="' + esc(s[k] == null ? "" : s[k]) + '">';
+    }
+    function rowHtml(r) {
+      if (r[0] === "text") return '<div class="cfg-row"><label>' + def[r[1]][1] +
+        '</label><input class="cfg-text" type="text" id="cfg-' + r[1] +
+        '" value="' + esc(s[r[1]] == null ? "" : s[r[1]]) + '"></div>';
+      if (r[0] === "bool") return '<div class="cfg-row"><label>' + def[r[1]][1] +
+        "</label>" + switchHtml(r[1]) + "</div>";
+      if (r[0] === "bool2") return '<div class="cfg-row two">' +
+        [r[1], r[2]].map(function (k) {
+          return '<span class="cfg-cell"><label>' + def[k][1] + "</label>" + switchHtml(k) + "</span>";
+        }).join("") + "</div>";
+      if (r[0] === "limit") return '<div class="cfg-row"><label>' + r[1] +
+        '</label><span class="cfg-ctl">' + switchHtml(r[2]) + numHtml(r[3]) +
+        '<small>' + r[4] + "</small></span></div>";
+      if (r[0] === "pair") return '<div class="cfg-row"><label>' + r[1] +
+        '</label><span class="cfg-ctl">' + numHtml(r[2]) + "<small>" + r[3] + "</small>" +
+        numHtml(r[4]) + "<small>" + r[5] + "</small></span></div>";
+      if (r[0] === "num") return '<div class="cfg-row"><label>' + def[r[1]][1] +
+        '</label><span class="cfg-ctl">' + numHtml(r[1]) + "<small>" + r[2] + "</small></span></div>";
+      if (r[0] === "select") return '<div class="cfg-row"><label>' + def[r[1]][1] +
+        '</label><select class="cfg-select" id="cfg-' + r[1] + '">' +
+        def[r[1]][2].slice(7).split(",").map(function (o) {
+          return "<option" + (o === s[r[1]] ? " selected" : "") + ">" + o + "</option>";
+        }).join("") + "</select></div>";
+      return "";
+    }
+    $("#cfg-version-pill").textContent =
+      (s.version || "") + " · RPC " + (s.rpc_version_semver || "");
     $("#config-fields").innerHTML =
-      '<div class="cfg-row"><label>配置目录</label><span>' + esc(s.config_dir || "-") + "</span></div>" +
-      '<div class="cfg-row"><label>版本</label><span>' + esc(s.version || "") + " · RPC " + esc(s.rpc_version_semver || "") + "</span></div>" +
-      CONFIG_FIELDS.map(function (f) {
-        var v = s[f[0]], input;
-        if (f[2] === "bool") input = '<input type="checkbox" id="cfg-' + f[0] + '"' + (v ? " checked" : "") + ">";
-        else if (f[2].indexOf("select:") === 0) input = '<select id="cfg-' + f[0] + '">' +
-          f[2].slice(7).split(",").map(function (o) {
-            return '<option' + (o === v ? " selected" : "") + ">" + o + "</option>"; }).join("") + "</select>";
-        else input = '<input type="text" id="cfg-' + f[0] + '" value="' + esc(v == null ? "" : v) + '">';
-        return '<div class="cfg-row"><label>' + f[1] + "</label>" + input + "</div>";
+      '<div class="cfg-info"><div><small>配置目录</small><b>' + esc(s.config_dir || "-") +
+      '</b></div><div><small>下载目录可用空间</small><b>' + esc(state._free || "-") +
+      "</b></div></div>" +
+      CONFIG_GROUPS.map(function (g) {
+        return '<div class="cfg-group">' + g[0] + "</div>" + g[1].map(rowHtml).join("");
       }).join("");
     openDlg("#dlg-config");
   }).catch(function (e) { toastErr("读取配置失败: ", e); });
@@ -1213,11 +1284,10 @@ function previewTrackerReplace() {
       return plan;
     }
     $("#tr-preview").innerHTML =
-      "<p>扫描 " + scanned + " 个种子，命中 <b>" + plan.length +
-      "</b> 个种子、<b>" + hitLines + "</b> 条 Tracker。确认后执行：</p>" +
+      '<p class="tr-hit">预览命中 <b>' + plan.length + "</b> 个种子 · <b>" +
+      hitLines + '</b> 条 Tracker <small>（扫描 ' + scanned + " 个，确认后执行）</small></p>" +
       examples.map(function (ex) {
-        return '<p class="tr-example">' + esc(ex.name) + "<br>" +
-          esc(ex.from) + " → " + esc(ex.to) + "</p>";
+        return '<p class="tr-example">' + esc(ex.from) + " → " + esc(ex.to) + "</p>";
       }).join("");
     $("#tr-exec").disabled = false;
     return plan;
