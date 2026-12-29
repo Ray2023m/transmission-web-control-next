@@ -52,11 +52,11 @@ server.listen(0, async () => {
     const speed1 = F.speed(cache[1].rate_upload);
     F.mergeTorrents(cache, [{ id: 1, rate_download: 204800, rate_upload: 1024000 }], [], true);
     const speed2 = F.speed(cache[1].rate_upload);
-    ok("speed updates on refresh", speed1 === "512.00 kB/s" && speed2 === "1.02 MB/s" && speed1 !== speed2);
+    ok("speed updates on refresh (official floor KBps)", speed1 === "512 kB/s" && speed2 === "1.02 MB/s" && speed1 !== speed2);
     ok("slim merge keeps base fields", cache[1].name === "A" && cache[1].rate_download === 204800);
     F.mergeTorrents(cache, [], [], true); // torrent no longer recently active
     ok("stale speed drops to 0", cache[1].rate_upload === 0 && cache[1].rate_download === 0 &&
-       (F.speed(cache[1].rate_upload) || "0 B/s") === "0 B/s");
+       F.speed(cache[1].rate_upload) === "0 kB/s");
     F.mergeTorrents(cache, [{ id: 2, name: "B", rate_upload: 1000 }], [1], true);
     ok("removed torrent deleted", !cache[1] && cache[2].name === "B");
 
@@ -176,7 +176,7 @@ server.listen(0, async () => {
     ok("iconfont + tree sprite embedded", navCss.includes("@font-face") && navCss.includes("data:font/woff;base64") && navCss.includes("data:image/png;base64"));
     ok("selected row blue", navCss.includes(".nav-item.on{background:#3399ff;color:#fff}"));
     ok("status icons mapped", ["tr-icon-home","tr-icon-download","tr-icon-pause2","tr-icon-upload","tr-icon-data-check","tr-icon-actively","tr-icon-errors","tr-icon-warning"].every(c => appjs.includes(c) && navCss.includes("." + c + ":before")));
-    ok("free space right-aligned in nav", appjs.includes('class="free"') && navCss.includes(".nav-item .free{margin-left:auto"));
+    ok("nav right size is total size, free space statusbar only", appjs.includes("totalSize > 0 ? F.size(totalSize)") && !appjs.includes("state.freeSpace") && navCss.includes(".nav-item .free{flex:none;margin-left:auto"));
     ok("left width drag persisted with bounds", appjs.includes("trwc-left-width") && appjs.includes("MIN = 160") && appjs.includes("MAX = 560"));
     ok("detail split + toggle", navHtml.includes('id="detail-split"') && navHtml.includes('id="detail-toggle"'));
     ok("detail height/collapse persisted with bounds", appjs.includes("trwc-detail-height") && appjs.includes("trwc-detail-collapsed") && navCss.includes("#detail.collapsed #detail-body{display:none}"));
@@ -212,6 +212,31 @@ server.listen(0, async () => {
        appjs.includes('e.key === "Escape"'));
     ok("tracker edit uses tracker_list not deprecated",
        appjs.includes("tracker_list: list") && !/tracker_(add|remove|replace)\s*:/.test(appjs));
+
+    // ---- data display logic vs old theme / official speed ----
+    ok("size binary units old theme", F.size(1024) === "1.00 KB" && F.size(1536 * 1024) === "1.50 MB" && F.size(2 * 1024 ** 4) === "2.00 TB");
+    ok("speed official: 0 / floor / MB / GB", F.speed(0) === "0 kB/s" && F.speed(999) === "0 kB/s" && F.speed(1500) === "1 kB/s" && F.speed(999949000) === "999.95 MB/s" && F.speed(1500000000) === "1.5 GB/s");
+    const warnPartial = { tracker_stats: [
+      { last_announce_succeeded: false, announce_state: 3, last_announce_result: "timeout" },
+      { last_announce_succeeded: true, announce_state: 3, last_announce_result: "Success" }] };
+    const warnAll = { tracker_stats: [
+      { last_announce_succeeded: false, announce_state: 3, last_announce_result: "timeout" },
+      { last_announce_succeeded: false, announce_state: 1, last_announce_result: "429" }] };
+    const warnInactive = { tracker_stats: [
+      { last_announce_succeeded: false, announce_state: 0, last_announce_result: "" }] };
+    ok("warning only when all trackers failed", F.warning(warnPartial) === null && F.warning(warnAll) === "timeout;429" && F.warning(warnInactive) === null);
+    ok("peer counts summed + clamped", (() => { const pc = F.peerCounts({ tracker_stats: [
+      { seeder_count: 3, leecher_count: -5 }, { seeder_count: 4, leecher_count: 2 }] });
+      return pc.seeders === 7 && pc.leechers === 0; })());
+    ok("tracker name prefix stripped", F.trackerName("tracker.example.com") === "example.com" && F.trackerName("www.pt.example.org:443") === "pt.example.org");
+    ok("remaining old口径", F.remaining({ rate_download: 1000, left_until_done: 3661000, total_size: 1 }) === "1h 1m 1s " && F.remaining({ rate_download: 0, left_until_done: 5, total_size: 1 }) === "∞" && F.remaining({ rate_download: 0, left_until_done: 0, total_size: 1 }) === "0s ");
+    ok("ratio no activity -> -1", F.ratioOf({ uploaded_ever: 0, downloaded_ever: 0, upload_ratio: 0 }) === -1 && F.ratioOf({ uploaded_ever: 1, downloaded_ever: 0, upload_ratio: 2 }) === 2);
+    ok("folder tree sizes summed", F.folderTree([{ dir: "/media/a", size: 100 }, { dir: "/media/b", size: 50 }]).children.media.size === 150);
+    ok("nav counts exact status + wait children", appjs.includes("c.downloading++") && appjs.includes('case "downloading": return t.status === 4') && appjs.includes('"downloadwait", "seedwait"') === false && appjs.includes("等待中"));
+    ok("warning count overlaps error", appjs.includes("if (F.warning(t) !== null) c.warning++"));
+    ok("total speed summed per torrent official", appjs.includes("sumDown += t.rate_download") && !appjs.includes("r.download_speed"));
+    ok("complete size column old口径", appjs.includes('label: "已完成"') && appjs.includes("t._complete = Math.max(0"));
+    ok("left nav no horizontal clipping", navCss.includes("overflow-x:hidden") && navCss.includes(".nav-item .nm{flex:1;min-width:0"));
     console.log("\n--- sample wire requests ---");
     requests.slice(0, 4).forEach(r => console.log(JSON.stringify(r)));
     console.log(`\nALL ${pass} TESTS PASS`);

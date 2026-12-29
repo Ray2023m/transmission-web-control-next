@@ -2,17 +2,25 @@
 // ratio 3 decimals, sentinels -1 -> "-", -2 -> "∞"; 0 bytes -> "0 B"; timestamp 0 -> "-".
 (function (global) {
   "use strict";
+  /* Old theme public.js formatSize: binary units (1024), KB/MB/GB/TB,
+     two decimals. (0 B kept per adaptation requirement; old showed 0.00.) */
   function formatSize(bytes) {
-    if (bytes == null || isNaN(bytes)) return "-";
+    if (bytes == null || isNaN(bytes) || bytes < 0) return "-";
     if (bytes === 0) return "0 B";
-    var units = ["B", "kB", "MB", "GB", "TB", "PB"];
-    var i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1000)));
-    var v = bytes / Math.pow(1000, i);
-    return (i === 0 ? v.toFixed(0) : v.toFixed(2)) + " " + units[i];
+    var units = ["KB", "MB", "GB", "TB", "PB"], i = 0;
+    while (i < units.length - 1 && bytes >= 1000 * Math.pow(1024, i + 1)) i++;
+    return (bytes / Math.pow(1024, i + 1)).toFixed(2) + " " + units[i];
   }
+  /* Official Transmission web UI (web/src/formatter.js speedBps/speed/
+     toKBps): Bps -> floor(Bps/1000) KBps; <999.95 kB/s, <999950 MB/s
+     (KBps/1000), else GB/s; max 2 fraction digits, trailing zeros
+     dropped by Intl; 0 shows "0 kB/s". */
   function formatSpeed(bps) {
-    if (!bps) return "";
-    return formatSize(bps) + "/s";
+    var kbps = Math.floor((bps || 0) / 1000);
+    function trim(v) { return String(Math.round(v * 100) / 100); }
+    if (kbps < 999.95) return kbps + " kB/s";
+    if (kbps < 999950) return trim(kbps / 1000) + " MB/s";
+    return trim(kbps / 1000000) + " GB/s";
   }
   function formatRatio(r) {
     if (r == null || r === -1) return "-";
@@ -51,8 +59,10 @@
     return String(p || "").replace(/\\/g, "/").replace(/\/+$/, "");
   }
   function folderTree(dirs) {
-    var root = { name: "", path: "", count: 0, children: {} };
-    (dirs || []).forEach(function (dir) {
+    var root = { name: "", path: "", count: 0, size: 0, children: {} };
+    (dirs || []).forEach(function (entry) {
+      var dir = typeof entry === "string" ? entry : entry.dir;
+      var size = typeof entry === "string" ? 0 : (entry.size || 0);
       var clean = normalizeDir(dir);
       if (!clean) return;
       var prefix = clean.charAt(0) === "/" ? "/" : "";
@@ -60,9 +70,9 @@
       var node = root;
       parts.forEach(function (part, i) {
         var path = prefix + parts.slice(0, i + 1).join("/");
-        if (!node.children[part]) node.children[part] = { name: part, path: path, count: 0, children: {} };
+        if (!node.children[part]) node.children[part] = { name: part, path: path, count: 0, size: 0, children: {} };
         node = node.children[part];
-        node.count++;
+        node.count++; node.size += size;
       });
     });
     return root;
@@ -92,5 +102,58 @@
     }
     return existing;
   }
-  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch, mergeTorrents: mergeTorrents };
+
+  /* Old theme addTracker(): a torrent is "warning" only when EVERY
+     tracker failed its last announce (announceState != inactive);
+     partial tracker failures do not count and show no warning icon.
+     Warning text is the failed results joined with ";". */
+  function torrentWarning(t) {
+    var stats = t.tracker_stats || [];
+    if (!stats.length) return null;
+    var warnings = [];
+    stats.forEach(function (st) {
+      if (!st.last_announce_succeeded && st.announce_state !== 0)
+        warnings.push(st.last_announce_result || "");
+    });
+    if (warnings.length !== stats.length) return null;
+    var text = warnings.join(";");
+    return text.replace(/;/g, "") === "" ? "" : text;
+  }
+  /* Old theme tracker grouping: host name with www/tracker/announce
+     prefix stripped, grouped across ALL trackers of the torrent. */
+  function trackerName(host) {
+    var name = String(host || "").replace(/^\w+:\/\//, "").split("/")[0].split(":")[0];
+    var parts = name.split(".");
+    if (["www", "tracker", "announce"].indexOf(parts[0]) >= 0) parts.shift();
+    return parts.join(".");
+  }
+  /* Old theme: seeder/leecher counts are SUMMED over trackers, clamped >= 0. */
+  function peerCounts(t) {
+    var seed = 0, leech = 0;
+    (t.tracker_stats || []).forEach(function (st) {
+      seed += st.seeder_count || 0; leech += st.leecher_count || 0;
+    });
+    return { seeders: Math.max(0, seed), leechers: Math.max(0, leech) };
+  }
+  /* Old theme remainingTime: leftUntilDone / rateDownload, 0 when done,
+     infinity when no download rate. Formatted like getTotalTime. */
+  function remaining(t) {
+    if ((t.rate_download || 0) > 0 && (t.left_until_done || 0) > 0) {
+      var sec = Math.floor(t.left_until_done / t.rate_download);
+      var d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600),
+          m = Math.floor(sec % 3600 / 60), s = sec % 60, out = "";
+      if (d) out += d + "d ";
+      if (d || h) out += h + "h ";
+      if (d || h || m) out += m + "m ";
+      return out + s + "s ";
+    }
+    if (!(t.rate_download || 0) && !(t.left_until_done || 0) && t.total_size) return "0s ";
+    return "∞";
+  }
+  /* Old theme: no upload/download activity yet -> ratio marked -1. */
+  function ratioOf(t) {
+    if (!t.uploaded_ever && !t.downloaded_ever) return -1;
+    return t.upload_ratio;
+  }
+  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch, mergeTorrents: mergeTorrents, warning: torrentWarning, trackerName: trackerName, peerCounts: peerCounts, remaining: remaining, ratioOf: ratioOf };
 })(typeof window !== "undefined" ? window : globalThis);
