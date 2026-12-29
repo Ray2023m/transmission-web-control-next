@@ -915,6 +915,7 @@ $("#page-size").onchange = function () { state.pageSize = +this.value; state.pag
     try { localStorage.setItem("trwc-detail-collapsed", c ? "1" : "0"); } catch (e) {}
   }
   applyCollapsed(localStorage.getItem("trwc-detail-collapsed") === "1");
+  toggle.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
   toggle.onclick = function () { applyCollapsed(!detail.classList.contains("collapsed")); };
   split.addEventListener("pointerdown", function (e) {
     e.preventDefault();

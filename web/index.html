@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Transmission WEB 控制器（新协议重写版）</title>
-<link rel="stylesheet" href="style.css?v=20261229-statline">
+<link rel="stylesheet" href="style.css?v=20261229-chevron">
 </head>
 <body>
 <header id="topbar">
@@ -55,14 +55,14 @@
       <label>每页 <select id="page-size"><option>50</option><option selected>100</option><option>200</option></select></label>
       <span id="sel-info"></span>
     </div>
-    <div id="detail-split" title="拖动调整详情区高度"></div>
+    <div id="detail-split" title="拖动调整详情区高度"><button id="detail-toggle" title="折叠/展开详情区" aria-label="折叠/展开详情区"><svg viewBox="0 0 16 12" width="16" height="12" aria-hidden="true"><polyline points="2,1 8,6 14,1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="2,6 8,11 14,6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div id="detail">
       <div id="detail-tabs">
         <button data-tab="general" class="on">常规</button>
         <button data-tab="files">文件</button>
         <button data-tab="peers">用户</button>
         <button data-tab="trackers">服务器</button>
-        <span id="detail-name"></span><button id="detail-toggle" title="折叠/展开详情区"></button>
+        <span id="detail-name"></span>
       </div>
       <div id="detail-body">选中一个种子查看详情</div>
     </div>
@@ -163,8 +163,8 @@
 </dialog>
 
 <div id="toast"></div>
-<script src="rpc.js?v=20261229-statline"></script>
-<script src="format.js?v=20261229-statline"></script>
-<script src="app.js?v=20261229-statline"></script>
+<script src="rpc.js?v=20261229-chevron"></script>
+<script src="format.js?v=20261229-chevron"></script>
+<script src="app.js?v=20261229-chevron"></script>
 </body>
 </html>
