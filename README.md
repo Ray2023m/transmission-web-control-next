@@ -1,63 +1,50 @@
 # Transmission Web Control Next
 
-Transmission 浏览器管理界面（Web UI 主题），采用 Transmission 新 RPC 协议
-（JSON-RPC 2.0 + snake_case，Transmission ≥ 4.1.0，基于 4.1.5 验证）独立重写。
-纯静态文件，无构建步骤，把 `web/` 目录指向 Transmission 即可使用。
+Transmission 的浏览器管理界面（Web UI 主题），通信层采用 Transmission 新 RPC 协议（JSON-RPC 2.0 + snake_case），要求 Transmission ≥ 4.1.0，基于 4.1.5 验证。
 
-> **AI 驱动开发（AI-driven development）**：本项目由 AI 编写与维护，
-> 经人工验收后发布。代码、测试与文档均由 AI 生成，功能与显示口径逐项
-> 对照原项目源码与 Transmission 官方规范核实。
+纯静态文件，无构建步骤。把 `web/` 目录指向 Transmission 即可使用。
 
-<!-- 截图预留：![主界面](docs/screenshot.png) -->
+> **AI 驱动开发（AI-driven development）**：本项目由 AI 编写与维护，经人工验收后发布。代码、测试与文档均由 AI 生成，功能与显示口径逐项对照原项目源码与 Transmission 官方规范核实。
 
-## 来源说明
+## 界面截图
 
-- 本项目的**界面布局与功能设计参考**
-  [ronggang/transmission-web-control](https://github.com/ronggang/transmission-web-control)
-  （作者：栽培者，该项目已于 2025-06-01 归档停更，MIT 许可证）。
-  原项目 1.6.1 基于旧 RPC 协议与 jQuery/EasyUI，在 Transmission 4.x 上
-  存在显示口径错误（分享率哨兵值、空配置字段、1970 时间等）。
-- 本项目是**独立重写实现**：前端原生 JS、通信层原生 JSON-RPC 2.0，
-  未复用原项目代码；**不是原项目的官方续作**，与原作者无隶属关系。
-- 保留 MIT 许可证及原作者版权声明（见 [LICENSE](LICENSE)）。
-- RPC 协议依据 Transmission 官方规范：
-  <https://github.com/transmission/transmission/blob/main/docs/rpc-spec.md>
+截图使用示例数据。
+
+黑夜模式主界面：
+
+![黑夜模式主界面](docs/screenshot-dark.svg)
+
+白天模式与系统配置：
+
+![白天模式与系统配置](docs/screenshot-light.svg)
+
+居中登录页：
+
+![居中登录页](docs/screenshot-login.svg)
+
+替换 Tracker 对话框：
+
+![替换 Tracker 对话框](docs/screenshot-tracker.svg)
 
 ## 功能
-- **新协议通信**：JSON-RPC 2.0 + snake_case，每字段对照官方 rpc-spec；
-  409 CSRF 握手、增量刷新（`recently_active`）精简字段。
-- **白天/黑夜双模式**：深色工作台与白天模式一键切换并记住，
-  顶栏与登录页均有切换按钮。
-- **居中登录页**：保留 Transmission Basic Auth，前端居中大圆角卡登录，
-  凭据只存 base64 编码值于 sessionStorage（不存明文，关标签页清除）；
-  无认证实例直接进入。
-- **左栏导航树**：状态/服务器分布/下载目录（树形分组，父节点计数含
-  子目录）/标签/数据统计（累计与当前会话，置于最下），折叠状态持久化，
-  可用空间与总大小显示口径照原主题。
-- **列表**：21 列、列宽拖拽调整（持久化、双击恢复默认）、排序、分页、
-  全选/取消、搜索过滤、进度条按状态着色、分享率 3 位小数
-  （-1 显示 `-`、-2 显示 `∞`）。
-- **右键菜单**：开始/暂停/改名/删除/校验/获取更多 Peer/改目录/
-  复制目录/队列移动/复制磁力链接/设置标签/编辑 Tracker，
-  多选时作用于选中集。
-- **Tracker 增删改**：详情服务器页签与右键入口，保存走新规范
-  `tracker_list`（`tracker_add` 等已弃用）。
-- **替换 Tracker**：顶栏按钮打开对话框，旧/新 Tracker 各一个输入框，
-  各带格式化按钮（一键只保留域名，带端口保留端口）；子串替换保留
-  路径与 passkey，范围可选单个/选中/全部，先预览命中再执行并汇报。
-- **用户国家列**：详情用户页签独立「国家」列，国旗 + 国家代码，
-  在线查询活跃 Peer 的 IP 归属（FreeIPAPI 免费接口、限流、30 天缓存，
-  内网 IP 不查，失败静默）。
+
+- **新协议通信**：JSON-RPC 2.0 + snake_case，每字段对照官方 rpc-spec；409 CSRF 握手，增量刷新（`recently_active`）只取精简字段。
+- **白天/黑夜双模式**：深色工作台与白天模式一键切换并记住，顶栏与登录页均有切换按钮。
+- **居中登录页**：保留 Transmission Basic Auth，前端居中大圆角卡登录。凭据只存 base64 编码值于 sessionStorage，不存明文，关标签页清除；无认证实例直接进入。
+- **左栏导航树**：状态、服务器分布、下载目录（树形分组，父节点计数含子目录）、标签、数据统计（累计与当前会话，置于最下）。折叠状态持久化，可用空间与总大小显示口径照原主题。
+- **列表**：21 列，列宽拖拽调整（持久化，双击恢复默认），支持排序、分页、全选/取消、搜索过滤。进度条按状态着色，分享率保留 3 位小数（-1 显示 `-`，-2 显示 `∞`）。
+- **右键菜单**：开始、暂停、改名、删除、校验、获取更多 Peer、改目录、复制目录、队列移动、复制磁力链接、设置标签、编辑 Tracker。多选时作用于选中集。
+- **Tracker 增删改**：详情服务器页签与右键入口，保存走新规范 `tracker_list`（`tracker_add` 等已弃用）。
+- **替换 Tracker**：顶栏按钮打开对话框，旧/新 Tracker 各一个输入框，各带格式化按钮（一键只保留域名，带端口保留端口）。子串替换保留路径与 passkey，范围可选单个、选中、全部，先预览命中再执行并汇报。
+- **用户国家列**：详情用户页签独立「国家」列，平面长方形国旗 + 中文国名。在线查询活跃 Peer 的 IP 归属（FreeIPAPI 免费接口，限流，30 天缓存，内网 IP 不查，失败静默）。
 
 ## 安装
 
 ### 方法一：替换 Transmission 的 web 目录
 
-把本仓库 `web/` 下 5 个文件（`index.html`、`app.js`、`rpc.js`、
-`format.js`、`style.css`）覆盖到 Transmission 的 Web UI 目录，
-或从 [Releases](https://github.com/Ray2023m/transmission-web-control-next/releases)
-下载 `transmission-web-control-next-web.tar.gz` 解压覆盖。
-刷新浏览器（强刷）即可。
+把本仓库 `web/` 下 5 个文件（`index.html`、`app.js`、`rpc.js`、`format.js`、`style.css`）覆盖到 Transmission 的 Web UI 目录，或从 [Releases](https://github.com/Ray2023m/transmission-web-control-next/releases) 下载 `transmission-web-control-next-web.tar.gz` 解压覆盖。
+
+覆盖后强刷浏览器即可。
 
 ### 方法二：TRANSMISSION_WEB_HOME（Docker 常用）
 
@@ -71,6 +58,13 @@ volumes:
 ```
 
 打开 `http://<机器IP>:9091/transmission/web/` 使用。
+
+## 来源说明
+
+- 本项目的界面布局与功能设计参考 [ronggang/transmission-web-control](https://github.com/ronggang/transmission-web-control)（作者：栽培者，该项目已于 2025-06-01 归档停更，MIT 许可证）。原项目 1.6.1 基于旧 RPC 协议与 jQuery/EasyUI，在 Transmission 4.x 上存在显示口径错误（分享率哨兵值、空配置字段、1970 时间等）。
+- 本项目是独立重写实现：前端原生 JS，通信层原生 JSON-RPC 2.0，未复用原项目代码。不是原项目的官方续作，与原作者无隶属关系。
+- 保留 MIT 许可证及原作者版权声明，见 [LICENSE](LICENSE)。
+- RPC 协议依据 Transmission 官方规范：<https://github.com/transmission/transmission/blob/main/docs/rpc-spec.md>
 
 ## 本地验证
 
