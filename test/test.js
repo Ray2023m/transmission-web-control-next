@@ -187,11 +187,12 @@ server.listen(0, async () => {
        navHtml.indexOf('data-act="remove"') < navHtml.indexOf('data-act="location"') &&
        navHtml.includes('id="btn-about"') && appjs.includes('$("#btn-about")') &&
        navCss.includes("--accent:#E7FE56"));
-    ok("preview layout: no statusbar, stats card pinned, nav order folders>trackers>labels>stats",
+    ok("preview layout: no statusbar, stats card pinned, nav order trackers>folders>labels>stats (v1.1.1)",
        !navHtml.includes('id="statusbar"') && navHtml.includes('id="stats-card"') &&
        navCss.includes("#stats-card{flex:none") &&
-       navHtml.indexOf('data-group="folders"') < navHtml.indexOf('data-group="trackers"') &&
-       navHtml.indexOf('data-group="trackers"') < navHtml.indexOf('data-group="labels"') &&
+       navHtml.indexOf('data-group="trackers"') < navHtml.indexOf('data-group="folders"') &&
+       navHtml.indexOf('data-group="folders"') < navHtml.indexOf('data-group="labels"') &&
+       navHtml.includes("服务器分布") && navHtml.includes("数据目录") &&
        navHtml.indexOf('data-group="labels"') < navHtml.indexOf('data-group="statistics"') &&
        navHtml.indexOf('id="pager"') < navHtml.indexOf('id="main"'));
     ok("preview columns order + status pill + peers combined",
@@ -205,10 +206,14 @@ server.listen(0, async () => {
     ok("preview subtitle seeding + free space", appjs.includes("state._seeding = c.seeding") &&
        appjs.includes('" 做种"') && appjs.includes('"可用空间 " + state._free'));
     ok("status icons mapped", ["tr-icon-home","tr-icon-download","tr-icon-pause2","tr-icon-upload","tr-icon-data-check","tr-icon-actively","tr-icon-errors","tr-icon-warning"].every(c => appjs.includes(c) && navCss.includes("." + c + ":before")));
-    ok("nav counts right-aligned plain numbers (preview)", appjs.includes('class="cnt') && navCss.includes(".nav-item .cnt{margin-left:auto") && !appjs.includes("totalSize > 0 ? F.size(totalSize)"));
-    ok("status rows flush aligned (checking/active/error depth 0, uniform icon box)",
-       appjs.includes('navItem("status", "active", "活动中", c.active, null, NAV_ICONS.active, 0, false)') &&
-       appjs.includes('navItem("status", "error", "错误", c.error, null, NAV_ICONS.error, 0, false)') &&
+    ok("nav v1.1.1 names/order/always visible + right sizes",
+       appjs.includes('["seeding", "正在做种", "seedwait"], ["checking", "正在校验", "checkwait"]') &&
+       appjs.includes('["active", "活动中"], ["error", "错误"], ["warning", "警告"]') &&
+       appjs.includes("totalSize > 0 ? F.size(totalSize) : null") &&
+       appjs.includes("tr.size > 0 ? F.size(tr.size) : null") &&
+       !appjs.includes("c.checking + c.checkwait > 0") && !appjs.includes("c.active > 0\n      ? navItem"));
+    ok("status rows flush aligned (uniform icon box)",
+       appjs.includes("NAV_ICONS[it[0]], 0, false") &&
        navCss.includes(".tree .iconfont{margin:0;flex:0 0 18px;width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center") &&
        navCss.includes("gap:9px;line-height:21px;min-height:31px"));
     ok("left width drag persisted with bounds", appjs.includes("trwc-left-width") && appjs.includes("MIN = 160") && appjs.includes("MAX = 560"));

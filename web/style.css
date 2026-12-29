@@ -77,6 +77,7 @@ body.dragging-y{cursor:row-resize;user-select:none}
 .nav-item{padding:5px 10px;border-radius:10px;cursor:pointer;display:flex;align-items:center;gap:9px;line-height:21px;min-height:31px;white-space:nowrap;color:var(--muted)}
 .nav-item:hover{background:var(--hover);color:var(--text)}
 .nav-item.on{background:var(--sel);color:var(--text);font-weight:600}
+.nav-item .free{color:var(--faint);font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .nav-item .cnt{margin-left:auto;padding-left:10px;text-align:right;color:var(--faint);font-variant-numeric:tabular-nums}
 .nav-item .cnt.warn{color:var(--warn);font-weight:600}
 .nav-item.on .cnt{color:var(--muted)}

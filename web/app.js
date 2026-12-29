@@ -198,7 +198,8 @@ function navItem(type, value, label, count, title, icon, depth, last, free) {
     (icon ? '<i class="iconfont ' + icon + '"></i>' : "") +
     '<span class="nm" title="' + esc(title || label) + '">' + esc(label) + "</span>" +
     '<span class="cnt' + (value === "warning" && count > 0 ? " warn" : "") + '">' +
-    Number(count).toLocaleString() + "</span></div>";
+    Number(count).toLocaleString() + "</span>" +
+    (free ? '<span class="free">[' + esc(free) + "]</span>" : "") + "</div>";
 }
 /* Download-directory tree, old theme口径: one node per path segment,
    ancestor counts include all descendants; selecting a node filters its
@@ -327,29 +328,27 @@ function renderNav(list) {
      warning; waiting child node appears only when its count > 0.
      全部 right side is total torrent size (showNodeMoreInfos), not free space. */
   state._seeding = c.seeding; updateSubtitle();
-  var stItems = [["downloading", "下载中", "downloadwait"], ["seeding", "做种中", "seedwait"],
-    ["paused", "已暂停"], ["warning", "警告"]];
+  /* v1.1.1 left nav: same names, order and always-visible items. */
+  var stItems = [["downloading", "下载中", "downloadwait"], ["paused", "已暂停"],
+    ["seeding", "正在做种", "seedwait"], ["checking", "正在校验", "checkwait"],
+    ["active", "活动中"], ["error", "错误"], ["warning", "警告"]];
   $("#nav-status").innerHTML =
-    navItem("status", "all", "全部", c.all, null, NAV_ICONS.all, 0, false) +
+    navItem("status", "all", "全部", c.all, null, NAV_ICONS.all, 0, false,
+      totalSize > 0 ? F.size(totalSize) : null) +
     stItems.map(function (it) {
       var html = navItem("status", it[0], it[1], c[it[0]], null, NAV_ICONS[it[0]], 0, false);
       if (it[2] && c[it[2]] > 0)
         html += navItem("status", it[2], "等待中", c[it[2]], null, "tr-icon-wait", 1, true);
       return html;
-    }).join("") +
-    (c.checking + c.checkwait > 0
-      ? navItem("status", "checking", "正在校验", c.checking, null, NAV_ICONS.checking, 0, false) : "") +
-    (c.active > 0
-      ? navItem("status", "active", "活动中", c.active, null, NAV_ICONS.active, 0, false) : "") +
-    (c.error > 0
-      ? navItem("status", "error", "错误", c.error, null, NAV_ICONS.error, 0, false) : "");
+    }).join("");
   function group(el, obj, type) {
     var ks = Object.keys(obj).sort();
     $(el).innerHTML = ks.map(function (k, i) {
       if (type === "tracker") { // old: name (count) [total size], error icon if disconnected
         var tr = obj[k];
         return navItem(type, k, k, tr.count, null,
-          tr.connected ? "tr-icon-server" : "tr-icon-server-error", 0, false);
+          tr.connected ? "tr-icon-server" : "tr-icon-server-error", 0, false,
+          tr.size > 0 ? F.size(tr.size) : null);
       }
       return navItem(type, k, k, obj[k], null, "tr-icon-labels", 0, false);
     }).join("") || '<div class="nav-item"><span class="nm">-</span></div>';
