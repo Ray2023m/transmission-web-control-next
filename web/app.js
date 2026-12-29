@@ -542,6 +542,63 @@ function render() {
 }
 function selectedIds() { return Object.keys(state.selected).map(Number); }
 
+
+/* ---------- peer country flags (online lookup) ----------
+   FreeIPAPI free endpoint: no key, HTTPS, IPv4/IPv6; official limit
+   10 requests/10s up to 60/min per visitor IP and per website domain
+   (freeipapi.com/rate-limit). Pace starts >=1.1s apart, max 3 in
+   flight, cache IP->country in localStorage 30 days, fail silently. */
+var GEO_KEY = "trwc-geo", GEO_TTL = 30 * 864e5, geoQueue = [], geoPending = {}, geoActive = 0, geoLast = 0, geoBackoffUntil = 0;
+function geoCache() { try { return JSON.parse(localStorage.getItem(GEO_KEY) || "{}"); } catch (e) { return {}; } }
+function geoSave(c) {
+  var keys = Object.keys(c);
+  if (keys.length > 2000) keys.sort(function (a, b) { return c[a].ts - c[b].ts; }).slice(0, keys.length - 2000).forEach(function (k) { delete c[k]; });
+  try { localStorage.setItem(GEO_KEY, JSON.stringify(c)); } catch (e) {}
+}
+function geoCountry(ip) {
+  var e = geoCache()[ip];
+  return e && Date.now() - e.ts < GEO_TTL ? e.c : "";
+}
+function isPrivateIp(ip) {
+  ip = String(ip || "").toLowerCase();
+  if (ip.indexOf(":") >= 0) return ip === "::1" || ip.indexOf("fe8") === 0 || ip.indexOf("fe9") === 0 || ip.indexOf("fea") === 0 || ip.indexOf("feb") === 0 || ip.indexOf("fc") === 0 || ip.indexOf("fd") === 0 || ip.indexOf("::ffff:") === 0 && isPrivateIp(ip.slice(7));
+  var a = ip.split(".").map(Number);
+  return a.length !== 4 || a[0] === 10 || a[0] === 127 || a[0] === 0 || (a[0] === 172 && a[1] >= 16 && a[1] <= 31) || (a[0] === 192 && a[1] === 168) || (a[0] === 169 && a[1] === 254) || (a[0] === 100 && a[1] >= 64 && a[1] <= 127);
+}
+function flagEmoji(cc) {
+  return /^[A-Z]{2}$/.test(cc) ? cc.replace(/./g, function (ch) { return String.fromCodePoint(127397 + ch.charCodeAt(0)); }) : "";
+}
+function geoLabel(ip) {
+  var cc = geoCountry(ip);
+  return cc ? flagEmoji(cc) + " " + cc + " " : "";
+}
+function geoPump() {
+  if (geoActive >= 3 || !geoQueue.length) return;
+  var wait = Math.max(0, geoLast + 1100 - Date.now(), geoBackoffUntil - Date.now());
+  if (wait > 0) { setTimeout(geoPump, wait); return; }
+  var ip = geoQueue.shift(); geoActive++; geoLast = Date.now();
+  fetch("https://free.freeipapi.com/api/v1/json/" + encodeURIComponent(ip)).then(function (r) {
+    if (r.status === 429) { geoBackoffUntil = Date.now() + 60000; throw new Error("429"); }
+    return r.ok ? r.json() : null;
+  }).then(function (d) {
+    var cc = d && /^[A-Za-z]{2}$/.test(d.countryCode || "") ? d.countryCode.toUpperCase() : "";
+    if (cc) {
+      var c = geoCache(); c[ip] = { c: cc, ts: Date.now() }; geoSave(c);
+      document.querySelectorAll('[data-geo-ip="' + ip + '"]').forEach(function (el) { el.textContent = geoLabel(ip); });
+      if (state._detailCache && state._detailCache.tab === "peers") state._detailCache.html = $("#detail-body").innerHTML;
+    }
+  }).catch(function () {}).then(function () { geoActive--; delete geoPending[ip]; geoPump(); });
+}
+function geoLookup(peers) {
+  var seen = {};
+  (peers || []).forEach(function (p) {
+    var ip = p.address;
+    if (!ip || seen[ip] || isPrivateIp(ip) || geoCountry(ip) || geoPending[ip]) return;
+    seen[ip] = 1; geoPending[ip] = 1; geoQueue.push(ip);
+  });
+  geoPump();
+}
+
 /* ---------- detail panel ---------- */
 function renderDetail(fetchMore) {
   /* Tab highlight updates even with no torrent selected, otherwise the
@@ -593,7 +650,7 @@ function renderDetail(fetchMore) {
     } else if (state.detailTab === "peers") {
       html = "<table><tr><th>地址</th><th>客户端</th><th class=ctr>进度</th><th class=num>下载</th><th class=num>上传</th><th>标志</th></tr>" +
         (d.peers || []).map(function (p) {
-          return "<tr><td>" + esc(p.address) + ":" + p.port + "</td><td>" + esc(p.client_name) +
+          return '<tr><td><span data-geo-ip="' + esc(p.address) + '">' + geoLabel(p.address) + "</span>" + esc(p.address) + ":" + p.port + "</td><td>" + esc(p.client_name) +
             '</td><td class=ctr>' + Math.round((p.progress || 0) * 100) + '%</td><td class=num>' + F.speed(p.rate_to_client) +
             '</td><td class=num>' + F.speed(p.rate_to_peer) + "</td><td>" + esc(p.flag_str) + "</td></tr>";
         }).join("") + "</table>";
@@ -611,6 +668,7 @@ function renderDetail(fetchMore) {
     }
     state._detailCache = { id: t.id, tab: state.detailTab, html: html };
     body.innerHTML = html; bindDetail();
+    if (state.detailTab === "peers") geoLookup(d.peers);
   }).catch(function (e) { body.textContent = "加载详情失败: " + e.message; });
 }
 function saveTrackerList(list) {
