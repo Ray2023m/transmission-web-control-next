@@ -319,30 +319,42 @@ function renderNav(list) {
 
 /* ---------- table (columns reference original torrent-fields.json) ---------- */
 var COLS = [
-  { key: "_ck", label: "", cls: "ctr" },
-  { key: "name", label: "名称" },
-  { key: "total_size", label: "大小", cls: "num", fmt: function (t) { return F.size(t.total_size); } },
-  { key: "percent_done", label: "进度", cls: "ctr", fmt: function (t) {
+  { key: "_ck", w: 36, label: "", cls: "ctr" },
+  { key: "name", w: 420, label: "名称" },
+  { key: "total_size", w: 90, label: "大小", cls: "num", fmt: function (t) { return F.size(t.total_size); } },
+  { key: "percent_done", w: 150, label: "进度", cls: "ctr", fmt: function (t) {
       var p = Math.round((t.percent_done || 0) * 1000) / 10;
       return '<span class="bar"><i style="width:' + p + '%"></i></span> ' + p + "%"; } },
-  { key: "eta", label: "剩余时间", cls: "num", fmt: function (t) { return t.percent_done >= 1 ? "-" : F.eta(t.eta); } },
-  { key: "upload_ratio", label: "分享率", cls: "num", fmt: function (t) { return F.ratio(t.upload_ratio); } },
-  { key: "status", label: "状态", cls: "ctr", fmt: function (t) { return STATUS[t.status] || t.status; } },
-  { key: "_seed", label: "种子", cls: "ctr", fmt: function (t) { return seeders(t) + " (" + (t.peers_sending_to_us || 0) + ")"; } },
-  { key: "_leech", label: "下载", cls: "ctr", fmt: function (t) { return leechers(t) + " (" + (t.peers_getting_from_us || 0) + ")"; } },
-  { key: "rate_download", label: "下载速度", cls: "num", fmt: function (t) { return F.speed(t.rate_download); } },
-  { key: "rate_upload", label: "上传速度", cls: "num", fmt: function (t) { return F.speed(t.rate_upload); } },
-  { key: "downloaded_ever", label: "已下载", cls: "num", fmt: function (t) { return F.size(t.downloaded_ever); } },
-  { key: "uploaded_ever", label: "已上传", cls: "num", fmt: function (t) { return F.size(t.uploaded_ever); } },
-  { key: "added_date", label: "添加时间", cls: "ctr", fmt: function (t) { return F.time(t.added_date); } },
-  { key: "id", label: "ID", cls: "ctr" },
-  { key: "queue_position", label: "队列", cls: "ctr" },
-  { key: "_tracker", label: "Tracker", fmt: function (t) { return esc(trackerHost(t)); } },
-  { key: "download_dir", label: "下载目录", fmt: function (t) { return esc(t.download_dir); } },
-  { key: "activity_date", label: "最后活动", cls: "ctr", fmt: function (t) { return F.time(t.activity_date); } },
-  { key: "labels", label: "标签", fmt: function (t) { return esc((t.labels || []).join(", ")); } },
-  { key: "done_date", label: "完成时间", cls: "ctr", fmt: function (t) { return F.time(t.done_date); } }
+  { key: "eta", w: 90, label: "剩余时间", cls: "num", fmt: function (t) { return t.percent_done >= 1 ? "-" : F.eta(t.eta); } },
+  { key: "upload_ratio", w: 70, label: "分享率", cls: "num", fmt: function (t) { return F.ratio(t.upload_ratio); } },
+  { key: "status", w: 76, label: "状态", cls: "ctr", fmt: function (t) { return STATUS[t.status] || t.status; } },
+  { key: "_seed", w: 76, label: "种子", cls: "ctr", fmt: function (t) { return seeders(t) + " (" + (t.peers_sending_to_us || 0) + ")"; } },
+  { key: "_leech", w: 76, label: "下载", cls: "ctr", fmt: function (t) { return leechers(t) + " (" + (t.peers_getting_from_us || 0) + ")"; } },
+  { key: "rate_download", w: 104, label: "下载速度", cls: "num", fmt: function (t) { return F.speed(t.rate_download); } },
+  { key: "rate_upload", w: 104, label: "上传速度", cls: "num", fmt: function (t) { return F.speed(t.rate_upload); } },
+  { key: "downloaded_ever", w: 92, label: "已下载", cls: "num", fmt: function (t) { return F.size(t.downloaded_ever); } },
+  { key: "uploaded_ever", w: 92, label: "已上传", cls: "num", fmt: function (t) { return F.size(t.uploaded_ever); } },
+  { key: "added_date", w: 144, label: "添加时间", cls: "ctr", fmt: function (t) { return F.time(t.added_date); } },
+  { key: "id", w: 56, label: "ID", cls: "ctr" },
+  { key: "queue_position", w: 52, label: "队列", cls: "ctr" },
+  { key: "_tracker", w: 150, label: "Tracker", fmt: function (t) { return esc(trackerHost(t)); } },
+  { key: "download_dir", w: 230, label: "下载目录", fmt: function (t) { return esc(t.download_dir); } },
+  { key: "activity_date", w: 144, label: "最后活动", cls: "ctr", fmt: function (t) { return F.time(t.activity_date); } },
+  { key: "labels", w: 100, label: "标签", fmt: function (t) { return esc((t.labels || []).join(", ")); } },
+  { key: "done_date", w: 144, label: "完成时间", cls: "ctr", fmt: function (t) { return F.time(t.done_date); } }
 ];
+/* Column widths, old-theme EasyUI datagrid style: drag the header
+   separator to resize, persisted like the other layout state.
+   Double-click a separator to reset that column to its default. */
+var colWidths = {};
+try { colWidths = JSON.parse(localStorage.getItem("trwc-col-widths") || "{}") || {}; } catch (e) {}
+function colWidth(c) {
+  var w = +colWidths[c.key];
+  return w >= 36 && w <= 800 ? w : c.w;
+}
+function saveColWidths() {
+  try { localStorage.setItem("trwc-col-widths", JSON.stringify(colWidths)); } catch (e) {}
+}
 function render() {
   var list = all();
   renderNav(list);
@@ -369,13 +381,44 @@ function render() {
   var pageAllSelected = pageRows.length > 0 && pageSelected === pageRows.length;
   $("#thead-row").innerHTML = COLS.map(function (c) {
     var arrow = state.sortKey === c.key ? (state.sortAsc ? " ▲" : " ▼") : "";
-    return '<th class="' + (c.cls || "") + '" data-key="' + c.key + '"' +
+    return '<th class="' + (c.cls || "") + '" data-key="' + c.key + '" style="width:' + colWidth(c) + 'px"' +
       (c.key === "_ck" ? ' title="' + (pageAllSelected ? "取消全选本页" : "全选本页") + '"' : "") + ">" +
       (c.key === "_ck" ? '<input type="checkbox" id="ck-all"' +
-        (pageAllSelected ? " checked" : "") + ">" : c.label + arrow) + "</th>";
+        (pageAllSelected ? " checked" : "") + ">" : c.label + arrow) +
+      '<span class="col-resize" data-key="' + c.key + '" title="拖动调整列宽，双击恢复默认"></span></th>';
   }).join("");
   document.querySelectorAll("#thead-row th[data-key]").forEach(function (th) {
+    var handle = th.querySelector(".col-resize");
+    if (handle) {
+      handle.addEventListener("pointerdown", function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var col = COLS.filter(function (c) { return c.key === th.dataset.key; })[0];
+        var x0 = e.clientX, w0 = colWidth(col);
+        document.body.classList.add("dragging");
+        function move(ev) {
+          var w = Math.min(800, Math.max(36, w0 + ev.clientX - x0));
+          colWidths[col.key] = w;
+          th.style.width = w + "px";
+        }
+        function up() {
+          document.removeEventListener("pointermove", move);
+          document.removeEventListener("pointerup", up);
+          document.body.classList.remove("dragging");
+          state._colDraggedAt = Date.now(); // swallow the click that follows
+          saveColWidths();
+        }
+        document.addEventListener("pointermove", move);
+        document.addEventListener("pointerup", up);
+      });
+      handle.addEventListener("dblclick", function (e) {
+        e.preventDefault(); e.stopPropagation();
+        delete colWidths[th.dataset.key];
+        saveColWidths();
+        render();
+      });
+    }
     th.onclick = function (e) {
+      if (state._colDraggedAt && Date.now() - state._colDraggedAt < 300) return;
       if (th.dataset.key === "_ck") {
         pageRows.forEach(function (t) {
           if (pageAllSelected) delete state.selected[t.id]; else state.selected[t.id] = 1;

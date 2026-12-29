@@ -30,11 +30,15 @@ body.dragging{cursor:col-resize;user-select:none}
 #content{flex:1;display:flex;flex-direction:column;min-width:0}
 #list-wrap{flex:1;overflow:auto}
 table{border-collapse:collapse;width:100%}
+#torrent-table{table-layout:fixed}
+#torrent-table td{overflow:hidden;text-overflow:ellipsis}
+.col-resize{position:absolute;right:0;top:0;bottom:0;width:7px;cursor:col-resize;touch-action:none}
+.col-resize:hover{background:#95B8E7}
 th{position:sticky;top:0;background:linear-gradient(to bottom,#F9F9F9 0,#efefef 100%);border-right:1px dotted #ccc;border-bottom:1px solid #ccc;padding:4px 6px;text-align:left;cursor:pointer;white-space:nowrap;z-index:1;font-weight:400}
 td{padding:3px 6px;border-right:1px dotted #ccc;border-bottom:1px dotted #ccc;white-space:nowrap}
 tr.sel td{background:#ffe48d}tr:hover td{background:#eaf2ff}tr.sel:hover td{background:#ffe48d}
 td.num,th.num{text-align:right}td.ctr,th.ctr{text-align:center}
-.name-cell{max-width:420px;overflow:hidden;text-overflow:ellipsis}
+.name-cell{overflow:hidden;text-overflow:ellipsis}
 .err{color:red}.warn{color:#cc9900}
 .bar{width:100%;min-width:64px;height:13px;border:1px #c0c0c0 solid;background:#fff;display:inline-block;vertical-align:middle;overflow:hidden;position:relative}
 .bar i{display:block;height:100%;background:#77bbff}

@@ -202,6 +202,10 @@ server.listen(0, async () => {
        appjs.includes('id="sel-clear"') && appjs.includes("state.selected = {}; render();"));
     ok("static assets cache-busted so replaced web files take effect",
        navHtml.includes("app.js?v=") && navHtml.includes("style.css?v="));
+    ok("column width drag persisted with bounds + dblclick reset",
+       appjs.includes("trwc-col-widths") && appjs.includes('class="col-resize"') &&
+       appjs.includes("Math.min(800, Math.max(36") && appjs.includes("delete colWidths[th.dataset.key]") &&
+       navCss.includes("#torrent-table{table-layout:fixed}") && navCss.includes(".col-resize{position:absolute"));
     console.log("\n--- sample wire requests ---");
     requests.slice(0, 4).forEach(r => console.log(JSON.stringify(r)));
     console.log(`\nALL ${pass} TESTS PASS`);
