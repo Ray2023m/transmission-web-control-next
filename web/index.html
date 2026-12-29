@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Transmission WEB 控制器（新协议重写版）</title>
-<link rel="stylesheet" href="style.css?v=20261229-colw">
+<link rel="stylesheet" href="style.css?v=20261229-ctxmenu">
 </head>
 <body>
 <header id="topbar">
@@ -141,9 +141,25 @@
   </form>
 </div>
 
+<div id="ctx-menu" hidden></div>
+
+<dialog id="dlg-labels">
+  <form method="dialog"><h3>设置用户标签</h3>
+    <label>标签（逗号分隔，留空清除）<input id="labels-text" type="text"></label>
+    <div class="dlg-btns"><button value="cancel">取消</button><button id="labels-ok" value="ok">确定</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-trackers">
+  <form method="dialog"><h3>编辑 Tracker</h3>
+    <label>每行一个 announce 地址，空行分隔 tier<textarea id="trackers-text" rows="10"></textarea></label>
+    <div class="dlg-btns"><button value="cancel">取消</button><button id="trackers-ok" value="ok">保存</button></div>
+  </form>
+</dialog>
+
 <div id="toast"></div>
-<script src="rpc.js?v=20261229-colw"></script>
-<script src="format.js?v=20261229-colw"></script>
-<script src="app.js?v=20261229-colw"></script>
+<script src="rpc.js?v=20261229-ctxmenu"></script>
+<script src="format.js?v=20261229-ctxmenu"></script>
+<script src="app.js?v=20261229-ctxmenu"></script>
 </body>
 </html>

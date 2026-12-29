@@ -119,3 +119,11 @@ body.dragging-y{cursor:row-resize;user-select:none}
 #detail-toggle{margin-left:auto}
 #detail.collapsed{height:auto!important}
 #detail.collapsed #detail-body{display:none}
+
+/* 右键菜单：旧主题 EasyUI menu（min-width:180px）观感 */
+#ctx-menu{position:fixed;z-index:1000;min-width:180px;background:#fff;border:1px solid #95B8E7;box-shadow:2px 2px 5px rgba(0,0,0,.2);padding:2px}
+#ctx-menu .ctx-item{padding:4px 18px 4px 24px;cursor:pointer;white-space:nowrap}
+#ctx-menu .ctx-item:hover{background:#eaf2ff}
+#ctx-menu .ctx-sep{border-top:1px solid #ccc;margin:3px 2px}
+#detail-body .tracker-tools{margin-bottom:6px;display:flex;gap:4px}
+#detail-body .tracker-tools button{color:#444;background:linear-gradient(to bottom,#fff 0,#eee 100%);border:1px solid #bbb;border-radius:5px;padding:3px 10px;cursor:pointer}

@@ -206,6 +206,12 @@ server.listen(0, async () => {
        appjs.includes("trwc-col-widths") && appjs.includes('class="col-resize"') &&
        appjs.includes("Math.min(800, Math.max(36") && appjs.includes("delete colWidths[th.dataset.key]") &&
        navCss.includes("#torrent-table{table-layout:fixed}") && navCss.includes(".col-resize{position:absolute"));
+    ok("context menu old items + close behaviors",
+       appjs.includes('id="ctx-menu"')===false && navHtml.includes('id="ctx-menu"') &&
+       ["队列排到最前","复制磁力链接到剪切板","设置用户标签","编辑 Tracker","oncontextmenu"].every(x=>appjs.includes(x)) &&
+       appjs.includes('e.key === "Escape"'));
+    ok("tracker edit uses tracker_list not deprecated",
+       appjs.includes("tracker_list: list") && !/tracker_(add|remove|replace)\s*:/.test(appjs));
     console.log("\n--- sample wire requests ---");
     requests.slice(0, 4).forEach(r => console.log(JSON.stringify(r)));
     console.log(`\nALL ${pass} TESTS PASS`);

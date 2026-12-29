@@ -452,6 +452,15 @@ function render() {
       }
       state.detailId = id; renderDetail(); render();
     };
+    tr.oncontextmenu = function (e) {
+      e.preventDefault();
+      var id = +tr.dataset.id;
+      /* Old theme onRowContextMenu: if nothing checked, check current row;
+         existing multi-selection is kept and the menu acts on it. */
+      if (!Object.keys(state.selected).length) { state.selected[id] = 1; render(); }
+      state.detailId = id;
+      showCtxMenu(e.clientX, e.clientY);
+    };
   });
   $("#page-info").textContent = "第 " + state.page + " / " + pages + " 页，共 " + rows.length + " 个";
   var selCount = Object.keys(state.selected).length;
@@ -501,7 +510,7 @@ function renderDetail(fetchMore) {
   if (fetchMore === false && state._detailCache && state._detailCache.id === t.id &&
       state._detailCache.tab === state.detailTab) { body.innerHTML = state._detailCache.html; bindDetail(); return; }
   var fields = { files: ["files", "file_stats", "priorities", "wanted"],
-                 peers: ["peers"], trackers: ["tracker_stats"] }[state.detailTab];
+                 peers: ["peers"], trackers: ["tracker_stats", "tracker_list"] }[state.detailTab];
   rpc("torrent_get", { ids: [t.id], fields: fields }).then(function (r) {
     var d = (r.torrents || [])[0] || {}, html = "";
     if (state.detailTab === "files") {
@@ -521,9 +530,12 @@ function renderDetail(fetchMore) {
             '</td><td class=num>' + F.speed(p.rate_to_peer) + "</td><td>" + esc(p.flag_str) + "</td></tr>";
         }).join("") + "</table>";
     } else {
-      html = "<table><tr><th>Tracker</th><th class=ctr>状态</th><th class=ctr>种子</th><th class=ctr>下载</th><th>上次汇报</th><th>结果</th></tr>" +
+      state._trackerList = d.tracker_list || "";
+      html = '<div class="tracker-tools"><button id="tracker-add">添加</button>' +
+        '<button id="tracker-edit">编辑</button><button id="tracker-remove">删除选中行</button></div>' +
+        "<table><tr><th></th><th>Tracker</th><th class=ctr>状态</th><th class=ctr>种子</th><th class=ctr>下载</th><th>上次汇报</th><th>结果</th></tr>" +
         (d.tracker_stats || []).map(function (s) {
-          return "<tr><td>" + esc(s.announce) + '</td><td class=ctr>' +
+          return '<tr><td class=ctr><input type="checkbox" class="tracker-ck" data-announce="' + esc(s.announce) + '"></td><td>' + esc(s.announce) + '</td><td class=ctr>' +
             ["未活动", "等待", "排队", "活动"][s.announce_state] + '</td><td class=ctr>' + s.seeder_count +
             '</td><td class=ctr>' + s.leecher_count + "</td><td>" + F.time(s.last_announce_time) +
             "</td><td>" + esc(s.last_announce_result) + "</td></tr>";
@@ -533,7 +545,24 @@ function renderDetail(fetchMore) {
     body.innerHTML = html; bindDetail();
   }).catch(function (e) { body.textContent = "加载详情失败: " + e.message; });
 }
+function saveTrackerList(list) {
+  /* rpc-spec §3.2: tracker_add/remove/replace DEPRECATED, use tracker_list
+     (string, one announce URL per line, blank line between tiers). */
+  return rpc("torrent_set", { ids: [state.detailId], tracker_list: list })
+    .then(function () { toast("Tracker 已保存"); state._detailCache = null; state.loaded = false; refresh(); })
+    .catch(function (e) { toastErr("保存 Tracker 失败: ", e); });
+}
 function bindDetail() {
+  var tAdd = $("#tracker-add"), tEdit = $("#tracker-edit"), tRemove = $("#tracker-remove");
+  if (tAdd) tAdd.onclick = function () { openTrackerDlg(true); };
+  if (tEdit) tEdit.onclick = function () { openTrackerDlg(false); };
+  if (tRemove) tRemove.onclick = function () {
+    var drop = {};
+    document.querySelectorAll(".tracker-ck:checked").forEach(function (ck) { drop[ck.dataset.announce] = 1; });
+    if (!Object.keys(drop).length) return toast("请先勾选要删除的 Tracker");
+    var kept = (state._trackerList || "").split("\n").filter(function (l) { return !drop[l.trim()]; });
+    saveTrackerList(kept.join("\n").replace(/\n{3,}/g, "\n\n").trim());
+  };
   document.querySelectorAll(".file-wanted").forEach(function (ck) {
     ck.onchange = function () {
       var params = { ids: [state.detailId] };
@@ -692,6 +721,111 @@ $("#cfg-port-test").onclick = function () {
 $("#cfg-blocklist").onclick = function () {
   rpc("blocklist_update", {}).then(function (r) { toast("黑名单已更新，共 " + r.blocklist_size + " 条"); })
     .catch(function (e) { toastErr("黑名单更新失败: ", e); });
+};
+
+
+/* ---------- context menu (old theme showContextMenu "torrent-list") ----------
+   Old items: start, pause, -, rename, remove, recheck, -, morepeers
+   (reannounce), changeDownloadDir, copyPath, -, queue move
+   top/up/down/bottom, magnetLink, -, setLabels. Menu acts on the
+   checked set; right-click with nothing checked checks the row first. */
+function copyText(text, okMsg) {
+  function done() { toast(okMsg); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, function () { fallback(); });
+  } else fallback();
+  function fallback() {
+    var ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); done(); } catch (e) { toast(text); }
+    ta.remove();
+  }
+}
+function hideCtxMenu() { $("#ctx-menu").hidden = true; }
+function showCtxMenu(x, y) {
+  var ids = selectedIds();
+  var items = [
+    ["start", "开始"], ["stop", "暂停"], "-",
+    ["rename", "改名"], ["remove", "删除"], ["verify", "校验"], "-",
+    ["reannounce", "获取更多Peer"], ["location", "变更数据保存目录"],
+    ["copy-path", "复制保存目录到剪切板"], "-",
+    ["queue_move_top", "队列排到最前"], ["queue_move_up", "队列向上移动"],
+    ["queue_move_down", "队列向下移动"], ["queue_move_bottom", "队列排到最后"],
+    ["copy-magnet", "复制磁力链接到剪切板"], "-",
+    ["labels", "设置用户标签"], ["trackers", "编辑 Tracker"]
+  ];
+  var menu = $("#ctx-menu");
+  menu.innerHTML = items.map(function (it) {
+    return it === "-" ? '<div class="ctx-sep"></div>'
+      : '<div class="ctx-item" data-act="' + it[0] + '">' + it[1] + "</div>";
+  }).join("");
+  menu.hidden = false;
+  menu.style.left = Math.min(x, window.innerWidth - 200) + "px";
+  menu.style.top = Math.min(y, window.innerHeight - menu.offsetHeight - 8) + "px";
+  menu.querySelectorAll(".ctx-item").forEach(function (el) {
+    el.onclick = function () { hideCtxMenu(); ctxAction(el.dataset.act, ids); };
+  });
+}
+function ctxAction(a, ids) {
+  if (["start", "stop", "verify", "reannounce", "rename", "remove", "location"].indexOf(a) >= 0) {
+    var btn = document.querySelector('#toolbar button[data-act="' + a + '"]');
+    if (btn) btn.click(); // reuse toolbar path incl. remove confirm dialog
+    return;
+  }
+  if (a.indexOf("queue_move_") === 0) { act(a, ids); return; }
+  var t = state.torrents[ids[0]];
+  if (!t) return;
+  if (a === "copy-path") copyText(t.download_dir || "", "已复制保存目录");
+  else if (a === "copy-magnet") {
+    rpc("torrent_get", { ids: ids, fields: ["magnet_link"] }).then(function (r) {
+      var links = (r.torrents || []).map(function (x) { return x.magnet_link; }).filter(Boolean);
+      if (links.length) copyText(links.join("\n"), "已复制磁力链接");
+      else copyText(ids.map(function (id) {
+        var x = state.torrents[id];
+        return "magnet:?xt=urn:btih:" + x.hash_string + "&dn=" + encodeURIComponent(x.name);
+      }).join("\n"), "已复制磁力链接");
+    }).catch(function (e) { toastErr("获取磁力链接失败: ", e); });
+  }
+  else if (a === "labels") {
+    $("#labels-text").value = (t.labels || []).join(", ");
+    openDlg("#dlg-labels");
+  }
+  else if (a === "trackers") {
+    state.detailId = ids[0]; state.detailTab = "trackers"; state._detailCache = null;
+    renderDetail();
+    rpc("torrent_get", { ids: [ids[0]], fields: ["tracker_list"] }).then(function (r) {
+      state._trackerList = ((r.torrents || [])[0] || {}).tracker_list || "";
+      openTrackerDlg(false);
+    }).catch(function (e) { toastErr("读取 Tracker 失败: ", e); });
+  }
+}
+document.addEventListener("click", function (e) {
+  if (!e.target.closest || !e.target.closest("#ctx-menu")) hideCtxMenu();
+});
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") hideCtxMenu(); });
+$("#labels-ok").onclick = function () {
+  var labels = $("#labels-text").value.split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean);
+  rpc("torrent_set", { ids: selectedIds(), labels: labels }) // §3.2 labels
+    .then(function () { toast("标签已保存"); state.loaded = false; refresh(); })
+    .catch(function (e) { toastErr("保存标签失败: ", e); });
+};
+function openTrackerDlg(addOnly) {
+  state._trackerAddOnly = !!addOnly;
+  $("#trackers-text").value = addOnly ? "" : (state._trackerList || "");
+  openDlg("#dlg-trackers");
+}
+$("#trackers-ok").onclick = function () {
+  var text = $("#trackers-text").value.trim();
+  if (state._trackerAddOnly) {
+    var cur = (state._trackerList || "").trim();
+    var existing = {};
+    cur.split("\n").forEach(function (l) { if (l.trim()) existing[l.trim()] = 1; });
+    var add = text.split("\n").map(function (l) { return l.trim(); })
+      .filter(function (l) { return /^[a-z]+:\/\//i.test(l) && !existing[l]; });
+    if (!add.length) return toast("没有新的 Tracker");
+    text = (cur ? cur + "\n\n" : "") + add.join("\n\n");
+  }
+  saveTrackerList(text);
 };
 
 /* ---------- misc wiring ---------- */
