@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Transmission WEB 控制器（新协议重写版）</title>
-<link rel="stylesheet" href="style.css?v=20261229-fixed5s">
+<link rel="stylesheet" href="style.css?v=20261229-moreabout">
 </head>
 <body>
 <header id="topbar">
@@ -14,15 +14,21 @@
     <button data-act="start" title="开始选中">▶ 开始</button>
     <button data-act="stop" title="暂停选中">⏸ 暂停</button>
     <button data-act="remove" title="删除选中">✕ 删除</button>
-    <button data-act="verify" title="重新校验">校验</button>
-    <button data-act="reannounce" title="重新汇报 Tracker">汇报</button>
-    <button data-act="rename" title="重命名">重命名</button>
-    <button data-act="location" title="更改下载目录">改目录</button>
+    <span id="more-wrap">
+      <button id="btn-more" title="更多操作">更多 ▾</button>
+      <span id="more-menu" hidden>
+        <button data-act="verify" title="重新校验">校验</button>
+        <button data-act="reannounce" title="重新汇报 Tracker">汇报</button>
+        <button data-act="rename" title="重命名">重命名</button>
+        <button data-act="location" title="更改下载目录">改目录</button>
+        <span class="more-sep"></span>
+        <button data-act="start-all">全部开始</button>
+        <button data-act="stop-all">全部暂停</button>
+        <span class="more-sep"></span>
+        <button data-act="alt-speed" id="btn-alt" title="备用速度（乌龟模式）">🐢 备用速度</button>
+      </span>
+    </span>
     <span class="sep"></span>
-    <button data-act="start-all">全部开始</button>
-    <button data-act="stop-all">全部暂停</button>
-    <span class="sep"></span>
-    <button data-act="alt-speed" id="btn-alt" title="备用速度（乌龟模式）">🐢 备用速度</button>
     <button data-act="config">⚙ 配置</button>
     <button data-act="reload">↻ 刷新</button>
     <input id="search" type="search" placeholder="搜索种子名称…">
@@ -76,7 +82,19 @@
   <span id="st-free"></span>
   <span class="spacer"></span>
   <span id="st-version"></span>
+  <button id="btn-about" title="关于本主题">关于</button>
 </footer>
+
+<dialog id="dlg-about">
+  <form method="dialog"><h3>关于</h3>
+    <div class="about-body">
+      <p><b>Transmission WEB 控制器（新协议重写版）</b> 1.0.0</p>
+      <p>参考 ronggang/transmission-web-control 的界面与功能，基于 Transmission 最新 JSON-RPC 2.0 协议独立重写，非官方续作。原项目已归档，遵循 MIT 协议，保留原作者版权。</p>
+      <p>仓库：<a href="https://github.com/Ray2023m/transmission-web-control-next" target="_blank" rel="noopener">github.com/Ray2023m/transmission-web-control-next</a></p>
+    </div>
+    <div class="dlg-btns"><button value="ok">关闭</button></div>
+  </form>
+</dialog>
 
 <dialog id="dlg-add">
   <form method="dialog"><h3>添加种子</h3>
@@ -152,8 +170,8 @@
 </dialog>
 
 <div id="toast"></div>
-<script src="rpc.js?v=20261229-fixed5s"></script>
-<script src="format.js?v=20261229-fixed5s"></script>
-<script src="app.js?v=20261229-fixed5s"></script>
+<script src="rpc.js?v=20261229-moreabout"></script>
+<script src="format.js?v=20261229-moreabout"></script>
+<script src="app.js?v=20261229-moreabout"></script>
 </body>
 </html>

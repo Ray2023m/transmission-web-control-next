@@ -174,7 +174,16 @@ server.listen(0, async () => {
     ok("nav head + split handle", navHtml.includes("nav-head") && navHtml.includes('id="left-split"'));
     ok("statistics group last", navHtml.indexOf('data-group="statistics"') > navHtml.indexOf('data-group="labels"'));
     ok("iconfont + tree sprite embedded", navCss.includes("@font-face") && navCss.includes("data:font/woff;base64") && navCss.includes("data:image/png;base64"));
-    ok("selected row blue", navCss.includes(".nav-item.on{background:#3399ff;color:#fff}"));
+    ok("selected nav blue highlight (old theme)", navCss.includes(".nav-item.on{background:#3399ff;color:#fff}"));
+    ok("secondary actions hidden in more menu, primary kept, original look",
+       navHtml.includes('id="btn-more"') && navHtml.includes('id="more-menu" hidden') &&
+       navHtml.indexOf('data-act="verify"') > navHtml.indexOf('id="more-menu"') &&
+       navHtml.indexOf('data-act="alt-speed"') > navHtml.indexOf('id="more-menu"') &&
+       navHtml.indexOf('data-act="add"') < navHtml.indexOf('id="more-wrap"') &&
+       navHtml.indexOf('data-act="config"') > navHtml.indexOf('id="more-wrap"') &&
+       appjs.includes('$("#btn-more")') && appjs.includes("hideMoreMenu") &&
+       navCss.includes("#more-menu[hidden]{display:none}") &&
+       navCss.includes("linear-gradient(to bottom,#EFF5FF"));
     ok("status icons mapped", ["tr-icon-home","tr-icon-download","tr-icon-pause2","tr-icon-upload","tr-icon-data-check","tr-icon-actively","tr-icon-errors","tr-icon-warning"].every(c => appjs.includes(c) && navCss.includes("." + c + ":before")));
     ok("nav right size is total size, free space statusbar only", appjs.includes("totalSize > 0 ? F.size(totalSize)") && !appjs.includes("state.freeSpace") && navCss.includes(".nav-item .free{flex:none;margin-left:auto"));
     ok("left width drag persisted with bounds", appjs.includes("trwc-left-width") && appjs.includes("MIN = 160") && appjs.includes("MAX = 560"));
@@ -228,6 +237,11 @@ server.listen(0, async () => {
        navCss.includes(".bar-text{position:absolute;left:0;top:0;width:100%") &&
        navCss.includes(".bar{width:100%"));
     // fixed 5s auto-refresh like official UI: no picker, manual reload kept
+    ok("about button + dialog with source and repo link",
+       navHtml.includes('id="btn-about"') && navHtml.includes('id="dlg-about"') &&
+       navHtml.includes("ronggang/transmission-web-control") && navHtml.includes("MIT") &&
+       navHtml.includes("https://github.com/Ray2023m/transmission-web-control-next") &&
+       appjs.includes('openDlg("#dlg-about")'));
     ok("fixed 5s refresh, no interval picker, manual reload kept",
        !navHtml.includes("reload-interval") && !navHtml.includes("自动刷新") &&
        navHtml.includes('data-act="reload"') &&
