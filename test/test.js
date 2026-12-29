@@ -40,6 +40,20 @@ server.listen(0, async () => {
     ok("folderMatch sibling excluded", F.folderMatch(base + "/X战警合集", base + "/终结者合集") === false);
     ok("folderMatch prefix-name excluded", F.folderMatch(base + "2/movie", base) === false);
 
+    // realtime speed: incremental merge updates rates, drops stale rates
+    const cache = {};
+    F.mergeTorrents(cache, [{ id: 1, name: "A", rate_download: 102400, rate_upload: 512000 }], [], false);
+    const speed1 = F.speed(cache[1].rate_upload);
+    F.mergeTorrents(cache, [{ id: 1, rate_download: 204800, rate_upload: 1024000 }], [], true);
+    const speed2 = F.speed(cache[1].rate_upload);
+    ok("speed updates on refresh", speed1 === "512.00 kB/s" && speed2 === "1.02 MB/s" && speed1 !== speed2);
+    ok("slim merge keeps base fields", cache[1].name === "A" && cache[1].rate_download === 204800);
+    F.mergeTorrents(cache, [], [], true); // torrent no longer recently active
+    ok("stale speed drops to 0", cache[1].rate_upload === 0 && cache[1].rate_download === 0 &&
+       (F.speed(cache[1].rate_upload) || "0 B/s") === "0 B/s");
+    F.mergeTorrents(cache, [{ id: 2, name: "B", rate_upload: 1000 }], [1], true);
+    ok("removed torrent deleted", !cache[1] && cache[2].name === "B");
+
     // session_get (409 CSRF handshake handled inside rpc.js)
     const s = await rpc("session_get", {});
     ok("session_get version", s.version.startsWith("4.1.5"));

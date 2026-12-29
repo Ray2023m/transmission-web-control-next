@@ -40,14 +40,24 @@ function seeders(t) { var n = 0; (t.tracker_stats || []).forEach(function (s) { 
 function leechers(t) { var n = 0; (t.tracker_stats || []).forEach(function (s) { n = Math.max(n, s.leecher_count || 0); }); return n; }
 
 /* ---------- data loading: full first, then recently_active (§3.1/§3.3) ---------- */
+/* Incremental refresh uses slim fields (speed/status/progress only, no
+   tracker_stats/name/dir): with thousands of torrents the full field set
+   makes each refresh slow enough that speeds look frozen. Base fields are
+   kept by merge; a brand-new torrent triggers one full reload. */
+var FIELDS_ACTIVE = ["id","status","percent_done","left_until_done","rate_download","rate_upload",
+  "recheck_progress","peers_getting_from_us","peers_sending_to_us","upload_ratio",
+  "uploaded_ever","downloaded_ever","error","error_string","done_date","queue_position",
+  "activity_date","eta"];
 function loadTorrents() {
-  var params = { fields: FIELDS };
-  if (state.loaded) params.ids = "recently_active";
+  var incremental = state.loaded;
+  var params = incremental ? { fields: FIELDS_ACTIVE, ids: "recently_active" } : { fields: FIELDS };
   return rpc("torrent_get", params).then(function (r) {
-    (r.torrents || []).forEach(function (t) { state.torrents[t.id] = t; });
-    (r.removed || []).forEach(function (id) { delete state.torrents[id]; delete state.selected[id]; });
+    var hasNew = incremental && (r.torrents || []).some(function (t) { return !state.torrents[t.id]; });
+    F.mergeTorrents(state.torrents, r.torrents, r.removed, incremental);
+    (r.removed || []).forEach(function (id) { delete state.selected[id]; });
     state.loaded = true;
     render();
+    if (hasNew) { state.loaded = false; return loadTorrents(); }
   }).catch(function (e) { toast("加载种子失败: " + e.message); });
 }
 function loadSession() {
@@ -88,7 +98,13 @@ function renderStatistics(r) {
   }
   $("#nav-statistics").innerHTML = block("累计", r.cumulative_stats) + block("当前会话", r.current_stats);
 }
-function refresh() { return Promise.all([loadTorrents(), loadStats()]); }
+function refresh() {
+  if (state.refreshing) return state.refreshing; // no overlapping refreshes piling up
+  state.refreshing = Promise.all([loadTorrents(), loadStats()]).then(
+    function (r) { state.refreshing = null; return r; },
+    function (e) { state.refreshing = null; throw e; });
+  return state.refreshing;
+}
 
 /* ---------- filtering / nav ---------- */
 function all() { return Object.keys(state.torrents).map(function (k) { return state.torrents[k]; }); }
@@ -521,9 +537,13 @@ document.querySelectorAll("#detail-tabs button").forEach(function (b) {
   b.onclick = function () { state.detailTab = b.dataset.tab; state._detailCache = null; renderDetail(); };
 });
 function setTimer() {
-  clearInterval(state.timer);
+  // schedule the next refresh only after the previous one finishes, so a
+  // slow refresh cannot queue up behind setInterval and freeze the speeds
+  clearTimeout(state.timer);
   var sec = +$("#reload-interval").value;
-  if (sec > 0) state.timer = setInterval(refresh, sec * 1000);
+  if (sec > 0) state.timer = setTimeout(function () {
+    refresh().then(setTimer, setTimer);
+  }, sec * 1000);
 }
 $("#reload-interval").onchange = setTimer;
 loadSession().then(refresh).then(setTimer);

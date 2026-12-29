@@ -71,5 +71,26 @@
     var d = normalizeDir(downloadDir), f = normalizeDir(folder);
     return !!f && (d === f || d.indexOf(f + "/") === 0);
   }
-  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch };
+  /* Merge a torrent_get result into the cached map. On incremental
+     (recently_active) refresh, torrents not returned are no longer active,
+     so their rates must drop to 0 instead of keeping the stale speed. */
+  function mergeTorrents(existing, incoming, removed, incremental) {
+    var seen = {};
+    (incoming || []).forEach(function (t) {
+      existing[t.id] = Object.assign({}, existing[t.id], t); seen[t.id] = 1;
+    });
+    (removed || []).forEach(function (id) { delete existing[id]; });
+    if (incremental) {
+      Object.keys(existing).forEach(function (id) {
+        if (seen[id]) return;
+        var t = existing[id];
+        if (t.rate_download || t.rate_upload) {
+          t.rate_download = 0; t.rate_upload = 0;
+          t.peers_getting_from_us = 0; t.peers_sending_to_us = 0;
+        }
+      });
+    }
+    return existing;
+  }
+  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch, mergeTorrents: mergeTorrents };
 })(typeof window !== "undefined" ? window : globalThis);
