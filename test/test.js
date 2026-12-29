@@ -348,6 +348,14 @@ server.listen(0, async () => {
        appjs.includes("execTrackerReplace") && appjs.includes("F.trackerHost(input.value)") &&
        appjs.includes('TR_OLD_KEY = "trwc-tracker-replace-old"') &&
        navCss.includes("#dlg-tracker-replace .tr-field{display:flex"));
+    ok("tracker preview two lines old/new, passkey masked",
+       F.maskTracker("https://old.example.com/announce.php?passkey=abcdefgh1234") ===
+         "https://old.example.com/announce.php?passkey=abcd••••••" &&
+       F.maskTracker("https://x.example/announce?authkey=xy") ===
+         "https://x.example/announce?authkey=••••••" &&
+       appjs.includes('class="tr-example-old"') && appjs.includes('class="tr-example-new"') &&
+       appjs.includes("F.maskTracker(ex.from)") && appjs.includes("F.maskTracker(ex.to)") &&
+       navCss.includes("#tr-preview .tr-example p{display:flex"));
     ok("tracker replace ctx + detail entries, per-torrent tracker_list write",
        appjs.includes('["tracker-replace", "替换 Tracker"]') &&
        appjs.includes('id="tracker-replace-open"') &&

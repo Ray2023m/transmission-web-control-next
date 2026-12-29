@@ -1295,7 +1295,9 @@ function previewTrackerReplace() {
       '<p class="tr-hit">预览命中 <b>' + plan.length + "</b> 个种子 · <b>" +
       hitLines + '</b> 条 Tracker <small>（扫描 ' + scanned + " 个，确认后执行）</small></p>" +
       examples.map(function (ex) {
-        return '<p class="tr-example">' + esc(ex.from) + " → " + esc(ex.to) + "</p>";
+        return '<div class="tr-example">' +
+          '<p class="tr-example-old"><span>旧</span><code>' + esc(F.maskTracker(ex.from)) + "</code></p>" +
+          '<p class="tr-example-new"><span>新</span><code>' + esc(F.maskTracker(ex.to)) + "</code></p></div>";
       }).join("");
     $("#tr-exec").disabled = false;
     return plan;

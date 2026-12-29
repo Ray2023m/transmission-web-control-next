@@ -196,5 +196,14 @@
     }).join("\n");
     return { list: out, hits: hits, examples: examples };
   }
-  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch, mergeTorrents: mergeTorrents, warning: torrentWarning, trackerName: trackerName, peerCounts: peerCounts, remaining: remaining, ratioOf: ratioOf, trackerHost: trackerHost, applyTrackerRules: applyTrackerRules };
+  /* Mask passkey/authkey in a tracker URL for preview display:
+     keep first 4 chars, hide the rest. Display only; the real
+     tracker_list written back is never masked. */
+  function maskTracker(text) {
+    return String(text || "").replace(/([?&](?:passkey|authkey)=)([^&#\s]+)/gi,
+      function (m, pre, v) {
+        return pre + (v.length > 4 ? v.slice(0, 4) + "••••••" : "••••••");
+      });
+  }
+  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch, mergeTorrents: mergeTorrents, warning: torrentWarning, trackerName: trackerName, peerCounts: peerCounts, remaining: remaining, ratioOf: ratioOf, trackerHost: trackerHost, applyTrackerRules: applyTrackerRules, maskTracker: maskTracker };
 })(typeof window !== "undefined" ? window : globalThis);
