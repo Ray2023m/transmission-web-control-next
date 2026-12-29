@@ -106,6 +106,32 @@ function folderLabels(paths) {
   paths.forEach(function (p) { out[p] = seen[seg(p, 1)] > 1 ? seg(p, 2) : seg(p, 1); });
   return out;
 }
+/* Collapsible nav groups, defaults follow original theme tree:
+   folders/servers state:"closed", labels open; state persisted like lastUIStatus. */
+var NAV_GROUPS = { folders: "#nav-folders", trackers: "#nav-trackers", labels: "#nav-labels" };
+var navCollapsed = { folders: true, trackers: true, labels: false };
+try {
+  var savedNav = JSON.parse(localStorage.getItem("trwc-nav-collapsed") || "{}");
+  Object.keys(NAV_GROUPS).forEach(function (k) {
+    if (typeof savedNav[k] === "boolean") navCollapsed[k] = savedNav[k];
+  });
+} catch (e) {}
+function applyNavCollapsed() {
+  Object.keys(NAV_GROUPS).forEach(function (k) {
+    $(NAV_GROUPS[k]).style.display = navCollapsed[k] ? "none" : "";
+    var title = document.querySelector('.nav-title[data-group="' + k + '"]');
+    if (title) title.classList.toggle("collapsed", navCollapsed[k]);
+  });
+}
+document.querySelectorAll(".nav-title[data-group]").forEach(function (title) {
+  title.onclick = function () {
+    var k = title.dataset.group;
+    navCollapsed[k] = !navCollapsed[k];
+    try { localStorage.setItem("trwc-nav-collapsed", JSON.stringify(navCollapsed)); } catch (e) {}
+    applyNavCollapsed();
+  };
+});
+applyNavCollapsed();
 function renderNav(list) {
   var c = { all: list.length, downloading: 0, seeding: 0, paused: 0, checking: 0, active: 0, error: 0, warning: 0 };
   var folders = {}, trackers = {}, labels = {};
