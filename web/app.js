@@ -570,7 +570,7 @@ function flagEmoji(cc) {
 }
 function geoLabel(ip) {
   var cc = geoCountry(ip);
-  return cc ? flagEmoji(cc) + " " + cc + " " : "";
+  return cc ? flagEmoji(cc) + " " + cc : "";
 }
 function geoPump() {
   if (geoActive >= 3 || !geoQueue.length) return;
@@ -588,6 +588,60 @@ function geoPump() {
       if (state._detailCache && state._detailCache.tab === "peers") state._detailCache.html = $("#detail-body").innerHTML;
     }
   }).catch(function () {}).then(function () { geoActive--; delete geoPending[ip]; geoPump(); });
+}
+/* Peer table columns: country is its own column (flag + code from the
+   online lookup above), address stays a plain IP:port. Column widths
+   drag/persist/reset exactly like the main torrent table. */
+var PEER_COLS = [
+  { key: "country", w: 76, label: "国家", cls: "ctr" },
+  { key: "address", w: 230, label: "地址" },
+  { key: "client", w: 170, label: "客户端" },
+  { key: "progress", w: 64, label: "进度", cls: "ctr" },
+  { key: "down", w: 104, label: "下载", cls: "num" },
+  { key: "up", w: 104, label: "上传", cls: "num" },
+  { key: "flags", w: 80, label: "标志" }
+];
+var peerColWidths = {};
+try { peerColWidths = JSON.parse(localStorage.getItem("trwc-peer-col-widths") || "{}") || {}; } catch (e) {}
+function peerColWidth(c) {
+  var w = +peerColWidths[c.key];
+  return w >= 36 && w <= 800 ? w : c.w;
+}
+function savePeerColWidths() {
+  try { localStorage.setItem("trwc-peer-col-widths", JSON.stringify(peerColWidths)); } catch (e) {}
+}
+function bindPeerCols() {
+  document.querySelectorAll("#detail-body th[data-peer-key]").forEach(function (th) {
+    var col = PEER_COLS.filter(function (c) { return c.key === th.dataset.peerKey; })[0];
+    if (!col) return;
+    th.style.width = peerColWidth(col) + "px";
+    var handle = th.querySelector(".col-resize");
+    if (!handle) return;
+    handle.addEventListener("pointerdown", function (e) {
+      e.preventDefault(); e.stopPropagation();
+      var x0 = e.clientX, w0 = peerColWidth(col);
+      document.body.classList.add("dragging");
+      function move(ev) {
+        var w = Math.min(800, Math.max(36, w0 + ev.clientX - x0));
+        peerColWidths[col.key] = w;
+        th.style.width = w + "px";
+      }
+      function up() {
+        document.removeEventListener("pointermove", move);
+        document.removeEventListener("pointerup", up);
+        document.body.classList.remove("dragging");
+        savePeerColWidths();
+      }
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", up);
+    });
+    handle.addEventListener("dblclick", function (e) {
+      e.preventDefault(); e.stopPropagation();
+      delete peerColWidths[col.key];
+      savePeerColWidths();
+      th.style.width = peerColWidth(col) + "px";
+    });
+  });
 }
 function geoLookup(peers) {
   var seen = {};
@@ -648,9 +702,12 @@ function renderDetail(fetchMore) {
             ["低", "正常", "高"][(st.priority || 0) + 1] + "</td></tr>";
         }).join("") + "</table>";
     } else if (state.detailTab === "peers") {
-      html = "<table><tr><th>地址</th><th>客户端</th><th class=ctr>进度</th><th class=num>下载</th><th class=num>上传</th><th>标志</th></tr>" +
+      html = '<table class="peer-table"><tr>' + PEER_COLS.map(function (c) {
+          return '<th class="' + (c.cls || "") + '" data-peer-key="' + c.key + '" style="width:' + peerColWidth(c) + 'px">' +
+            c.label + '<span class="col-resize" title="拖动调整列宽，双击恢复默认"></span></th>';
+        }).join("") + "</tr>" +
         (d.peers || []).map(function (p) {
-          return '<tr><td><span data-geo-ip="' + esc(p.address) + '">' + geoLabel(p.address) + "</span>" + esc(p.address) + ":" + p.port + "</td><td>" + esc(p.client_name) +
+          return '<tr><td class=ctr><span data-geo-ip="' + esc(p.address) + '">' + geoLabel(p.address) + '</span></td><td>' + esc(p.address) + ":" + p.port + "</td><td>" + esc(p.client_name) +
             '</td><td class=ctr>' + Math.round((p.progress || 0) * 100) + '%</td><td class=num>' + F.speed(p.rate_to_client) +
             '</td><td class=num>' + F.speed(p.rate_to_peer) + "</td><td>" + esc(p.flag_str) + "</td></tr>";
         }).join("") + "</table>";
@@ -679,6 +736,7 @@ function saveTrackerList(list) {
     .catch(function (e) { toastErr("保存 Tracker 失败: ", e); });
 }
 function bindDetail() {
+  bindPeerCols();
   var tAdd = $("#tracker-add"), tEdit = $("#tracker-edit"), tRemove = $("#tracker-remove");
   if (tAdd) tAdd.onclick = function () { openTrackerDlg(true); };
   if (tEdit) tEdit.onclick = function () { openTrackerDlg(false); };
