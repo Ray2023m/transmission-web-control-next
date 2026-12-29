@@ -36,5 +36,12 @@
     if (m) return m + "m " + s + "s";
     return s + "s";
   }
-  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta };
+  // Old theme getTotalTime(): "%dd %hh %mm %ss" for statistics secondsActive.
+  function formatDuration(sec) {
+    if (sec == null || isNaN(sec) || sec < 0) return "-";
+    var d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600),
+        m = Math.floor(sec % 3600 / 60), s = Math.floor(sec % 60);
+    return d + "d " + h + "h " + m + "m " + s + "s";
+  }
+  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration };
 })(typeof window !== "undefined" ? window : globalThis);

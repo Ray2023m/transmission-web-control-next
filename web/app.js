@@ -12,7 +12,8 @@ var STATUS = ["已暂停", "等待校验", "校验中", "等待下载", "下载�
 var FIELDS = ["id","name","status","hash_string","total_size","percent_done","added_date",
   "tracker_stats","left_until_done","rate_download","rate_upload","recheck_progress",
   "peers_getting_from_us","peers_sending_to_us","upload_ratio","uploaded_ever","downloaded_ever",
-  "download_dir","error","error_string","done_date","queue_position","activity_date","labels","eta"];
+  "download_dir","error","error_string","done_date","queue_position","activity_date","labels","eta",
+  "creator","date_created","comment"];
 var state = { torrents: {}, loaded: false, filter: { type: "status", value: "all" },
   search: "", sortKey: "added_date", sortAsc: false, page: 1, pageSize: 100,
   selected: {}, detailId: null, detailTab: "general", session: {}, timer: null };
@@ -66,7 +67,26 @@ function loadStats() {
     $("#st-up").textContent = F.speed(r.upload_speed) || "0 B/s";
     $("#st-count").textContent = "全部 " + r.torrent_count + " · 活动 " + r.active_torrent_count +
       " · 暂停 " + r.paused_torrent_count;
+    renderStatistics(r);
   }).catch(function () {});
+}
+/* Old theme left-tree "数据统计" (system.js resetNavStatistics): cumulative +
+   current session, each uploaded/downloaded/filesAdded/sessionCount/secondsActive.
+   New protocol §4.2: cumulative_stats/current_stats snake_case fields. */
+function renderStatistics(r) {
+  function block(title, st) {
+    st = st || {};
+    function row(label, value) {
+      return '<div class="nav-item stat"><span class="nm">' + label + '</span><span class="cnt">' + value + "</span></div>";
+    }
+    return '<div class="nav-subtitle">' + title + "</div>" +
+      row("已上传：", F.size(st.uploaded_bytes)) +
+      row("已下载：", F.size(st.downloaded_bytes)) +
+      row("已添加文件：", st.files_added == null ? "-" : st.files_added) +
+      row("会话次数：", st.session_count == null ? "-" : st.session_count) +
+      row("活动时间：", F.duration(st.seconds_active));
+  }
+  $("#nav-statistics").innerHTML = block("累计", r.cumulative_stats) + block("当前会话", r.current_stats);
 }
 function refresh() { return Promise.all([loadTorrents(), loadStats()]); }
 
@@ -108,8 +128,8 @@ function folderLabels(paths) {
 }
 /* Collapsible nav groups, defaults follow original theme tree:
    folders/servers state:"closed", labels open; state persisted like lastUIStatus. */
-var NAV_GROUPS = { folders: "#nav-folders", trackers: "#nav-trackers", labels: "#nav-labels" };
-var navCollapsed = { folders: true, trackers: true, labels: false };
+var NAV_GROUPS = { folders: "#nav-folders", trackers: "#nav-trackers", statistics: "#nav-statistics", labels: "#nav-labels" };
+var navCollapsed = { folders: true, trackers: true, statistics: true, labels: false };
 try {
   var savedNav = JSON.parse(localStorage.getItem("trwc-nav-collapsed") || "{}");
   Object.keys(NAV_GROUPS).forEach(function (k) {
@@ -188,6 +208,7 @@ var COLS = [
   { key: "_tracker", label: "Tracker", fmt: function (t) { return esc(trackerHost(t)); } },
   { key: "download_dir", label: "下载目录", fmt: function (t) { return esc(t.download_dir); } },
   { key: "activity_date", label: "最后活动", cls: "ctr", fmt: function (t) { return F.time(t.activity_date); } },
+  { key: "labels", label: "标签", fmt: function (t) { return esc((t.labels || []).join(", ")); } },
   { key: "done_date", label: "完成时间", cls: "ctr", fmt: function (t) { return F.time(t.done_date); } }
 ];
 function render() {
@@ -266,7 +287,11 @@ function renderDetail(fetchMore) {
         " · 分享率 " + F.ratio(t.upload_ratio) + "</dd>" +
       "<dt>下载目录</dt><dd>" + esc(t.download_dir) + "</dd>" +
       "<dt>Hash</dt><dd>" + esc(t.hash_string) + "</dd>" +
+      "<dt>下载/上传速度</dt><dd>" + (F.speed(t.rate_download) || "0 B/s") + " / " + (F.speed(t.rate_upload) || "0 B/s") + "</dd>" +
+      "<dt>种子/下载用户</dt><dd>" + seeders(t) + " / " + leechers(t) + "</dd>" +
       "<dt>添加/完成/活动</dt><dd>" + F.time(t.added_date) + " / " + F.time(t.done_date) + " / " + F.time(t.activity_date) + "</dd>" +
+      "<dt>创建者/创建时间</dt><dd>" + esc(t.creator || "-") + " / " + F.time(t.date_created) + "</dd>" +
+      (t.comment ? "<dt>备注</dt><dd>" + esc(t.comment) + "</dd>" : "") +
       (err ? '<dt>错误</dt><dd class="err">' + esc(err) + "</dd>" : "") + "</dl>";
     return;
   }

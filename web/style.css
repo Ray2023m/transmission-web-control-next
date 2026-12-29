@@ -63,3 +63,4 @@ dialog label.chk{display:flex;gap:6px;align-items:center}
 #toast{position:fixed;bottom:44px;left:50%;transform:translateX(-50%);background:#FFFFCC;border:1px solid #FF9900;color:#555;padding:6px 18px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:80vw}
 #toast.show{opacity:1}
 @media(max-width:760px){#left{display:none}.name-cell{max-width:180px}}
+.nav-subtitle{font-weight:700;color:#0E2D5F;padding:4px 6px 0}.nav-item.stat{cursor:default}
