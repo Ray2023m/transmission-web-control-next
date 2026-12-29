@@ -174,7 +174,7 @@ server.listen(0, async () => {
     ok("nav head + split handle", navHtml.includes("nav-head") && navHtml.includes('id="left-split"'));
     ok("statistics group last", navHtml.indexOf('data-group="statistics"') > navHtml.indexOf('data-group="labels"'));
     ok("iconfont + tree sprite embedded", navCss.includes("@font-face") && navCss.includes("data:font/woff;base64") && navCss.includes("data:image/png;base64"));
-    ok("selected nav blue highlight (old theme)", navCss.includes(".nav-item.on{background:#3399ff;color:#fff}"));
+    ok("selected nav lemon-soft highlight (new design)", navCss.includes(".nav-item.on{background:var(--sel)"));
     ok("all toolbar actions flat, no more menu, about kept",
        !navHtml.includes('id="btn-more"') && !navHtml.includes('id="more-menu"') &&
        !navHtml.includes('id="more-wrap"') && !appjs.includes("hideMoreMenu") &&
@@ -184,7 +184,7 @@ server.listen(0, async () => {
        navHtml.indexOf('data-act="verify"') > navHtml.indexOf('data-act="remove"') &&
        navHtml.indexOf('data-act="alt-speed"') < navHtml.indexOf('data-act="config"') &&
        navHtml.includes('id="btn-about"') && appjs.includes('$("#btn-about")') &&
-       navCss.includes("linear-gradient(to bottom,#EFF5FF"));
+       navCss.includes("--accent:#E7FE56"));
     ok("status icons mapped", ["tr-icon-home","tr-icon-download","tr-icon-pause2","tr-icon-upload","tr-icon-data-check","tr-icon-actively","tr-icon-errors","tr-icon-warning"].every(c => appjs.includes(c) && navCss.includes("." + c + ":before")));
     ok("nav right size is total size, free space statusbar only", appjs.includes("totalSize > 0 ? F.size(totalSize)") && !appjs.includes("state.freeSpace") && navCss.includes(".nav-item .free{flex:none;margin-left:auto"));
     ok("left width drag persisted with bounds", appjs.includes("trwc-left-width") && appjs.includes("MIN = 160") && appjs.includes("MAX = 560"));
@@ -239,17 +239,17 @@ server.listen(0, async () => {
     // percent text must overlay inside the width:100% bar (old
     // .torrent-progress-text); appended after it, the cell clipped it
     // to stray dots
-    ok("progress percent inside bar, no clipped residual dots",
+    ok("progress percent right of bar, width reserved, no clipping",
        appjs.includes('<b class="bar-text">') &&
        !appjs.includes('</span> \' + text') &&
-       navCss.includes(".bar-text{position:absolute;left:0;top:0;width:100%") &&
-       navCss.includes(".bar{width:100%"));
+       navCss.includes(".bar-text{position:absolute;left:calc(100% + 8px)") &&
+       navCss.includes(".bar{width:calc(100% - 66px)"));
     // fixed 5s auto-refresh like official UI: no picker, manual reload kept
     ok("about button + dialog with source and repo link",
        navHtml.includes('id="btn-about"') && navHtml.includes('id="dlg-about"') &&
        navHtml.includes("ronggang/transmission-web-control") && navHtml.includes("MIT") &&
        navHtml.includes("https://github.com/Ray2023m/transmission-web-control-next") &&
-       navHtml.includes("1.1.1") &&
+       navHtml.includes("1.2.0") &&
        appjs.includes('openDlg("#dlg-about")'));
     ok("fixed 5s refresh, no interval picker, manual reload kept",
        !navHtml.includes("reload-interval") && !navHtml.includes("自动刷新") &&
@@ -281,9 +281,9 @@ server.listen(0, async () => {
     ok("complete size column old口径", appjs.includes('label: "已完成"') && appjs.includes("t._complete = Math.max(0"));
     ok("left nav no horizontal clipping", navCss.includes("overflow-x:hidden") && navCss.includes(".nav-item .nm{flex:1;min-width:0"));
     ok("statistics old-theme labels/duration/zero", appjs.includes('row("已上传：", statSize') && appjs.includes('v === 0 ? "0.00"') && F.duration(541*86400+22*3600+6*60+8) === "541d 22h 6m 8s" && F.duration(3600+55*60+9) === "1h 55m 9s" && F.duration(0) === "");
-    ok("detail toggle double chevron at split right, flips up", navHtml.indexOf('id="detail-toggle"') > navHtml.indexOf('id="detail-split"') && navHtml.indexOf('id="detail-toggle"') < navHtml.indexOf('id="detail-tabs"') && (navHtml.match(/<polyline/g) || []).length >= 2 && navCss.includes("#detail-split{position:relative;height:16px") && navCss.includes("#detail-toggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:18px;height:14px;flex:none;display:flex;align-items:center;justify-content:center") && navCss.includes("background:transparent") && navCss.includes("#detail-toggle.up svg{transform:rotate(180deg)}") && appjs.includes('toggle.classList.toggle("up", c)') && appjs.includes('toggle.addEventListener("pointerdown"'));
-    ok("logo icon leftmost in topbar before add button", navHtml.indexOf('id="logo-icon"') > navHtml.indexOf('id="topbar"') && navHtml.indexOf('id="logo-icon"') < navHtml.indexOf('data-act="add"') && navHtml.includes('src="data:image/png;base64,') && navCss.includes("#logo-icon{width:56px;height:56px"));
-    ok("topbar logo left, title above buttons", navCss.includes("#topbar{display:flex;align-items:center;gap:2px 10px") && navCss.includes("#topbar-main{display:flex;flex-direction:column;flex:1 1 auto;min-width:0}") && navHtml.indexOf('id="logo-icon"') < navHtml.indexOf('id="topbar-main"') && navHtml.indexOf('id="title"') > navHtml.indexOf('id="topbar-main"') && navHtml.indexOf('id="toolbar"') > navHtml.indexOf('id="title"') && navHtml.indexOf('data-act="add"') > navHtml.indexOf('id="toolbar"'));
+    ok("detail toggle double chevron at split right, flips up", navHtml.indexOf('id="detail-toggle"') > navHtml.indexOf('id="detail-split"') && navHtml.indexOf('id="detail-toggle"') < navHtml.indexOf('id="detail-tabs"') && (navHtml.match(/<polyline/g) || []).length >= 2 && navCss.includes("#detail-split{position:relative;height:16px") && navCss.includes("#detail-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:34px;height:16px;flex:none;display:flex;align-items:center;justify-content:center") && navCss.includes("border-radius:999px") && navCss.includes("#detail-toggle.up svg{transform:rotate(180deg)}") && appjs.includes('toggle.classList.toggle("up", c)') && appjs.includes('toggle.addEventListener("pointerdown"'));
+    ok("logo icon leftmost in topbar before add button", navHtml.indexOf('id="logo-icon"') > navHtml.indexOf('id="topbar"') && navHtml.indexOf('id="logo-icon"') < navHtml.indexOf('data-act="add"') && navHtml.includes('src="data:image/png;base64,') && navCss.includes("#logo-icon{width:52px;height:52px"));
+    ok("topbar logo left, title above buttons", navCss.includes("#topbar{display:flex;flex-wrap:wrap;align-items:center") && navCss.includes("#topbar-main{display:contents}") && navHtml.indexOf('id="logo-icon"') < navHtml.indexOf('id="topbar-main"') && navHtml.indexOf('id="title"') > navHtml.indexOf('id="topbar-main"') && navHtml.indexOf('id="toolbar"') > navHtml.indexOf('id="title"') && navHtml.indexOf('data-act="add"') > navHtml.indexOf('id="toolbar"'));
     ok("peer country flag online lookup cached paced private-skip", appjs.includes("free.freeipapi.com/api/v1/json/") && appjs.includes('GEO_KEY = "trwc-geo"') && appjs.includes("30 * 864e5") && appjs.includes("geoLast + 1100") && appjs.includes("isPrivateIp(ip)") && appjs.includes("data-geo-ip") && appjs.includes("flagEmoji"));
     ok("peer country own column, address plain IP, widths draggable", appjs.includes('{ key: "country", w: 76, label: "国家"') && appjs.includes('data-peer-key') && appjs.includes("trwc-peer-col-widths") && appjs.includes("bindPeerCols()") && appjs.includes("peer-table") && !appjs.includes('geoLabel(p.address) + "</span>" + esc(p.address)') && navCss.includes("table.peer-table{table-layout:fixed"));
     // tracker replace: old theme only matched announce EXACTLY and wrote
@@ -329,6 +329,25 @@ server.listen(0, async () => {
        appjs.includes('id="tracker-replace-open"') &&
        appjs.includes("tracker_list: item.list") &&
        appjs.includes("if (!res.hits) return; // no hit: never written back"));
+
+    ok("day/night theme toggle remembered, both entries",
+       navHtml.includes('id="btn-theme"') && navHtml.includes('id="login-theme"') &&
+       navHtml.includes('localStorage.getItem("trwc-theme")') &&
+       appjs.includes('localStorage.setItem("trwc-theme", t)') &&
+       appjs.includes("function toggleTheme()") &&
+       navCss.includes('[data-theme="light"]') && navCss.includes("--bg:#0F1511") &&
+       navCss.includes("--bg:#EEF0EA"));
+    ok("transparent gear logo topbar + login, login card redesign",
+       navHtml.includes('id="login-logo-img"') &&
+       (navHtml.match(/data:image\/png;base64,/g) || []).length >= 2 &&
+       navCss.includes("#login-card{position:relative") &&
+       navCss.includes("border-radius:28px") &&
+       navHtml.includes("v1.2.0 · AI 驱动开发"));
+    ok("speed pills + subtitle in topbar",
+       navHtml.includes('id="top-down"') && navHtml.includes('id="top-up"') &&
+       navHtml.includes('id="subtitle"') &&
+       appjs.includes('$("#top-down").textContent = F.speed(sumDown)') &&
+       appjs.includes('$("#subtitle").textContent'));
 
     console.log("\n--- sample wire requests ---");
     requests.slice(0, 4).forEach(r => console.log(JSON.stringify(r)));

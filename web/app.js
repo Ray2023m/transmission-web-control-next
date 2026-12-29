@@ -91,6 +91,8 @@ function loadStats() {
        session_stats download_speed/upload_speed are not used. */
     $("#st-count").textContent = "全部 " + r.torrent_count + " · 活动 " + r.active_torrent_count +
       " · 暂停 " + r.paused_torrent_count;
+    $("#subtitle").textContent = r.torrent_count.toLocaleString() + " 个种子 · " +
+      r.active_torrent_count.toLocaleString() + " 活动 · " + r.paused_torrent_count.toLocaleString() + " 暂停";
     renderStatistics(r);
   }).catch(function () {});
 }
@@ -421,6 +423,8 @@ function render() {
   list.forEach(function (t) { sumDown += t.rate_download || 0; sumUp += t.rate_upload || 0; });
   $("#st-down").textContent = F.speed(sumDown);
   $("#st-up").textContent = F.speed(sumUp);
+  $("#top-down").textContent = F.speed(sumDown);
+  $("#top-up").textContent = F.speed(sumUp);
   var rows = list.filter(matchFilter);
   rows.forEach(function (t) {
     t._complete = Math.max(0, (t.total_size || 0) - (t.left_until_done || 0));
@@ -1187,6 +1191,22 @@ document.querySelectorAll(".tr-format").forEach(function (btn) {
 document.querySelectorAll('input[name="tr-scope"]').forEach(function (r) {
   r.addEventListener("change", function () { trScopeInfo(); trResetPreview(""); });
 });
+
+
+/* ---------- day/night theme (remembered) ---------- */
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem("trwc-theme", t); } catch (e) {}
+  var icon = t === "light" ? "☾" : "☀";
+  $("#btn-theme").textContent = icon;
+  $("#login-theme").textContent = icon;
+}
+function toggleTheme() {
+  applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
+}
+$("#btn-theme").onclick = toggleTheme;
+$("#login-theme").onclick = toggleTheme;
+applyTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
 
 /* ---------- misc wiring ---------- */
 $("#search").oninput = function () { state.search = this.value.trim().toLowerCase(); state.page = 1; render(); };
