@@ -195,6 +195,13 @@ server.listen(0, async () => {
        (appjs.match(/querySelectorAll\("#detail-tabs button\[data-tab\]"\)/g) || []).length === 2);
     ok("header checkbox reflects page selection (unselect works)",
        appjs.includes("pageSelected === pageRows.length") && appjs.includes("ckAll.indeterminate"));
+    ok("select-all toggle is state-based on whole header cell (cancel works)",
+       appjs.includes("if (pageAllSelected) delete state.selected[t.id]") &&
+       appjs.includes("取消全选本页") && !appjs.includes("ckAll.onchange"));
+    ok("explicit clear-selection button for cross-page selection",
+       appjs.includes('id="sel-clear"') && appjs.includes("state.selected = {}; render();"));
+    ok("static assets cache-busted so replaced web files take effect",
+       navHtml.includes("app.js?v=") && navHtml.includes("style.css?v="));
     console.log("\n--- sample wire requests ---");
     requests.slice(0, 4).forEach(r => console.log(JSON.stringify(r)));
     console.log(`\nALL ${pass} TESTS PASS`);

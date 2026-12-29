@@ -358,17 +358,31 @@ function render() {
   var pageRows = rows.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
   /* Header checkbox must reflect page selection after every re-render,
      otherwise it always renders unchecked and clicking it can only ever
-     select-all, never unselect. */
+     select-all, never unselect. Toggle is decided from selection state,
+     not the checkbox's own checked flag: auto-refresh re-renders the
+     header every few seconds (and the page rows can change under it),
+     so a click landing on the cell padding, or on a header that was
+     re-rendered unchecked/indeterminate, must still cancel a full-page
+     selection instead of re-selecting it. The whole header cell is the
+     click target; the checkbox click bubbles up to it exactly once. */
   var pageSelected = pageRows.filter(function (t) { return state.selected[t.id]; }).length;
+  var pageAllSelected = pageRows.length > 0 && pageSelected === pageRows.length;
   $("#thead-row").innerHTML = COLS.map(function (c) {
     var arrow = state.sortKey === c.key ? (state.sortAsc ? " ▲" : " ▼") : "";
-    return '<th class="' + (c.cls || "") + '" data-key="' + c.key + '">' +
+    return '<th class="' + (c.cls || "") + '" data-key="' + c.key + '"' +
+      (c.key === "_ck" ? ' title="' + (pageAllSelected ? "取消全选本页" : "全选本页") + '"' : "") + ">" +
       (c.key === "_ck" ? '<input type="checkbox" id="ck-all"' +
-        (pageRows.length && pageSelected === pageRows.length ? " checked" : "") + ">" : c.label + arrow) + "</th>";
+        (pageAllSelected ? " checked" : "") + ">" : c.label + arrow) + "</th>";
   }).join("");
   document.querySelectorAll("#thead-row th[data-key]").forEach(function (th) {
     th.onclick = function (e) {
-      if (th.dataset.key === "_ck") return;
+      if (th.dataset.key === "_ck") {
+        pageRows.forEach(function (t) {
+          if (pageAllSelected) delete state.selected[t.id]; else state.selected[t.id] = 1;
+        });
+        render();
+        return;
+      }
       if (state.sortKey === th.dataset.key) state.sortAsc = !state.sortAsc;
       else { state.sortKey = th.dataset.key; state.sortAsc = true; }
       render();
@@ -376,10 +390,6 @@ function render() {
   });
   var ckAll = $("#ck-all");
   if (ckAll) ckAll.indeterminate = pageSelected > 0 && pageSelected < pageRows.length;
-  if (ckAll) ckAll.onchange = function () {
-    pageRows.forEach(function (t) { if (ckAll.checked) state.selected[t.id] = 1; else delete state.selected[t.id]; });
-    render();
-  };
   $("#tbody").innerHTML = pageRows.map(function (t) {
     var err = errText(t);
     return '<tr data-id="' + t.id + '"' + (state.selected[t.id] ? ' class="sel"' : "") + ">" +
@@ -401,7 +411,13 @@ function render() {
     };
   });
   $("#page-info").textContent = "第 " + state.page + " / " + pages + " 页，共 " + rows.length + " 个";
-  $("#sel-info").textContent = "已选 " + Object.keys(state.selected).length + " 个";
+  var selCount = Object.keys(state.selected).length;
+  /* Selection survives paging/filtering, so offer an explicit clear-all:
+     cancelling must never depend on the header checkbox state alone. */
+  $("#sel-info").innerHTML = "已选 " + selCount + " 个" +
+    (selCount ? ' <button id="sel-clear" title="清除全部选择">清除选择</button>' : "");
+  var selClear = $("#sel-clear");
+  if (selClear) selClear.onclick = function () { state.selected = {}; render(); };
   if (state.detailId && state.torrents[state.detailId]) renderDetail(false);
 }
 function selectedIds() { return Object.keys(state.selected).map(Number); }
