@@ -16,7 +16,7 @@ body{margin:0;color:#000;background:#fff;display:flex;flex-direction:column;heig
 .reload-opt{color:#444}
 #main{flex:1;display:flex;min-height:0}
 #left{width:288px;flex:none;overflow:auto;padding:0;background:#fff}
-#left-split{width:5px;flex:none;cursor:col-resize;background:#E0ECFF;border-left:1px solid #95B8E7;border-right:1px solid #95B8E7}
+#left-split{width:7px;touch-action:none;flex:none;cursor:col-resize;background:#E0ECFF;border-left:1px solid #95B8E7;border-right:1px solid #95B8E7}
 #left-split:hover{background:#95B8E7}
 body.dragging{cursor:col-resize;user-select:none}
 .nav-head{font-weight:700;color:#0E2D5F;background:linear-gradient(to bottom,#EFF5FF 0,#E0ECFF 100%);border-bottom:1px solid #95B8E7;padding:4px 6px}
@@ -68,7 +68,7 @@ dialog label.chk{display:flex;gap:6px;align-items:center}
 #toast{position:fixed;bottom:44px;left:50%;transform:translateX(-50%);background:#FFFFCC;border:1px solid #FF9900;color:#555;padding:6px 18px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:80vw}
 #toast.show{opacity:1}
 @media(max-width:760px){#left{display:none}.name-cell{max-width:180px}}
-.nav-subtitle{padding:0 2px;height:18px;line-height:18px;display:flex;align-items:center;white-space:nowrap}.nav-item.stat{cursor:default}
+.nav-subtitle:hover{background:#eaf2ff}.nav-subtitle{cursor:pointer;user-select:none;padding:0 2px;height:18px;line-height:18px;display:flex;align-items:center;white-space:nowrap}.nav-item.stat{cursor:default}
 /* 登录页：屏幕居中卡片，浅蓝系与旧主题观感一致 */
 #login-overlay{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:linear-gradient(to bottom,#EFF5FF 0,#E0ECFF 100%)}
 #login-overlay[hidden]{display:none}
@@ -109,7 +109,7 @@ dialog label.chk{display:flex;gap:6px;align-items:center}
 .nav-title.collapsed .t-hit{background-position:-128px 0}
 .nav-title:not(.collapsed) .t-hit{background-position:-144px 0}
 
-#detail-split{height:5px;flex:none;cursor:row-resize;background:#E0ECFF;border-top:1px solid #95B8E7;border-bottom:1px solid #95B8E7}
+#detail-split{height:7px;touch-action:none;flex:none;cursor:row-resize;background:#E0ECFF;border-top:1px solid #95B8E7;border-bottom:1px solid #95B8E7}
 #detail-split:hover{background:#95B8E7}
 body.dragging-y{cursor:row-resize;user-select:none}
 #detail-toggle{margin-left:auto}

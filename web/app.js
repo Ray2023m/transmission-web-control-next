@@ -94,24 +94,48 @@ function loadStats() {
 /* Old theme left-tree "数据统计" (system.js resetNavStatistics): cumulative +
    current session, each uploaded/downloaded/filesAdded/sessionCount/secondsActive.
    New protocol §4.2: cumulative_stats/current_stats snake_case fields. */
+/* 累计/当前会话 are collapsible tree nodes like the old theme; the
+   subtitle rows are re-rendered on every refresh, so clicks are handled
+   by one delegated listener on the container (bound once below), and the
+   collapsed state is persisted and re-applied on each render. */
+var statCollapsed = { cumulative: false, current: false };
+try {
+  var savedStat = JSON.parse(localStorage.getItem("trwc-stat-collapsed") || "{}");
+  Object.keys(statCollapsed).forEach(function (k) {
+    if (typeof savedStat[k] === "boolean") statCollapsed[k] = savedStat[k];
+  });
+} catch (e) {}
 function renderStatistics(r) {
-  function block(title, st) {
+  state._stats = r;
+  function block(key, title, st) {
     st = st || {};
+    var collapsed = !!statCollapsed[key];
     function row(label, value, last) {
       return '<div class="nav-item stat"><span class="t-indent t-line"></span><span class="t-indent"></span>' +
         '<span class="t-indent ' + (last ? "t-joinbottom" : "t-join") + '"></span>' +
         '<i class="iconfont tr-icon-empty"></i><span class="nm">' + label + " " + value + "</span></div>";
     }
-    return '<div class="nav-subtitle"><span class="t-indent t-line"></span><span class="t-hit open last"></span>' +
+    return '<div class="nav-subtitle" data-stat="' + key + '" title="点击折叠/展开">' +
+      '<span class="t-indent t-line"></span><span class="t-hit' + (collapsed ? "" : " open") + ' last"></span>' +
       '<i class="iconfont tr-icon-folder"></i>' + title + "</div>" +
+      '<div class="stat-rows" data-stat-rows="' + key + '"' + (collapsed ? ' style="display:none"' : "") + ">" +
       row("已上传:", F.size(st.uploaded_bytes)) +
       row("已下载:", F.size(st.downloaded_bytes)) +
       row("已添加文件:", st.files_added == null ? "-" : st.files_added) +
       row("会话次数:", st.session_count == null ? "-" : st.session_count) +
-      row("活动时间:", F.duration(st.seconds_active), true);
+      row("活动时间:", F.duration(st.seconds_active), true) + "</div>";
   }
-  $("#nav-statistics").innerHTML = block("累计", r.cumulative_stats) + block("当前会话", r.current_stats);
+  $("#nav-statistics").innerHTML =
+    block("cumulative", "累计", r.cumulative_stats) + block("current", "当前会话", r.current_stats);
 }
+$("#nav-statistics").addEventListener("click", function (e) {
+  var sub = e.target.closest ? e.target.closest(".nav-subtitle[data-stat]") : null;
+  if (!sub) return;
+  var key = sub.dataset.stat;
+  statCollapsed[key] = !statCollapsed[key];
+  try { localStorage.setItem("trwc-stat-collapsed", JSON.stringify(statCollapsed)); } catch (err) {}
+  if (state._stats) renderStatistics(state._stats);
+});
 function refresh() {
   if (state.refreshing) return state.refreshing; // no overlapping refreshes piling up
   state.refreshing = Promise.all([loadTorrents(), loadStats()]).then(
@@ -207,13 +231,30 @@ document.querySelectorAll(".nav-title[data-group]").forEach(function (title) {
     navCollapsed[k] = !navCollapsed[k];
     try { localStorage.setItem("trwc-nav-collapsed", JSON.stringify(navCollapsed)); } catch (e) {}
     applyNavCollapsed();
+  };
+});
+applyNavCollapsed();
 /* Left width drag: old theme EasyUI layout region:'west',split:true
-   (index.html #m_left_layout), width persisted like layoutResize. */
+   (index.html #m_left_layout), width persisted like layoutResize.
+   Bound once at top level (it was previously nested inside the nav-title
+   click handler, so the split bar did nothing until a group title had
+   been clicked, and re-bound on every such click). Double-click the
+   split bar to collapse/expand the whole left column. */
 (function () {
   var left = $("#left"), split = $("#left-split"), MIN = 160, MAX = 560;
   var saved = parseInt(localStorage.getItem("trwc-left-width") || "", 10);
   if (saved >= MIN && saved <= MAX) left.style.width = saved + "px";
-  split.addEventListener("mousedown", function (e) {
+  function applyLeftCollapsed(c) {
+    left.style.display = c ? "none" : "";
+    split.title = c ? "双击展开左栏" : "拖动调整左栏宽度，双击收起";
+    try { localStorage.setItem("trwc-left-collapsed", c ? "1" : "0"); } catch (e) {}
+  }
+  applyLeftCollapsed(localStorage.getItem("trwc-left-collapsed") === "1");
+  split.addEventListener("dblclick", function () {
+    applyLeftCollapsed(left.style.display !== "none");
+  });
+  split.addEventListener("pointerdown", function (e) {
+    if (left.style.display === "none") return;
     e.preventDefault();
     var x0 = e.clientX, w0 = left.offsetWidth;
     document.body.classList.add("dragging");
@@ -222,18 +263,15 @@ document.querySelectorAll(".nav-title[data-group]").forEach(function (title) {
       left.style.width = w + "px";
     }
     function up() {
-      document.removeEventListener("mousemove", move);
-      document.removeEventListener("mouseup", up);
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
       document.body.classList.remove("dragging");
       try { localStorage.setItem("trwc-left-width", String(left.offsetWidth)); } catch (err) {}
     }
-    document.addEventListener("mousemove", move);
-    document.addEventListener("mouseup", up);
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
   });
 })();
-  };
-});
-applyNavCollapsed();
 function renderNav(list) {
   var c = { all: list.length, downloading: 0, seeding: 0, paused: 0, checking: 0, active: 0, error: 0, warning: 0 };
   var folderDirs = [], trackers = {}, labels = {};
@@ -318,10 +356,15 @@ function render() {
   var pages = Math.max(1, Math.ceil(rows.length / state.pageSize));
   if (state.page > pages) state.page = pages;
   var pageRows = rows.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
+  /* Header checkbox must reflect page selection after every re-render,
+     otherwise it always renders unchecked and clicking it can only ever
+     select-all, never unselect. */
+  var pageSelected = pageRows.filter(function (t) { return state.selected[t.id]; }).length;
   $("#thead-row").innerHTML = COLS.map(function (c) {
     var arrow = state.sortKey === c.key ? (state.sortAsc ? " ▲" : " ▼") : "";
     return '<th class="' + (c.cls || "") + '" data-key="' + c.key + '">' +
-      (c.key === "_ck" ? '<input type="checkbox" id="ck-all">' : c.label + arrow) + "</th>";
+      (c.key === "_ck" ? '<input type="checkbox" id="ck-all"' +
+        (pageRows.length && pageSelected === pageRows.length ? " checked" : "") + ">" : c.label + arrow) + "</th>";
   }).join("");
   document.querySelectorAll("#thead-row th[data-key]").forEach(function (th) {
     th.onclick = function (e) {
@@ -332,6 +375,7 @@ function render() {
     };
   });
   var ckAll = $("#ck-all");
+  if (ckAll) ckAll.indeterminate = pageSelected > 0 && pageSelected < pageRows.length;
   if (ckAll) ckAll.onchange = function () {
     pageRows.forEach(function (t) { if (ckAll.checked) state.selected[t.id] = 1; else delete state.selected[t.id]; });
     render();
@@ -364,12 +408,18 @@ function selectedIds() { return Object.keys(state.selected).map(Number); }
 
 /* ---------- detail panel ---------- */
 function renderDetail(fetchMore) {
-  var t = state.torrents[state.detailId];
-  if (!t) { $("#detail-body").textContent = "选中一个种子查看详情"; return; }
-  $("#detail-name").textContent = t.name;
-  document.querySelectorAll("#detail-tabs button").forEach(function (b) {
+  /* Tab highlight updates even with no torrent selected, otherwise the
+     tabs look dead until a row is clicked. Only button[data-tab] are
+     tabs: #detail-toggle lives in the same bar and must not be treated
+     as one (it previously got its onclick overwritten by the tab loop,
+     which also set detailTab=undefined and broke later detail loads). */
+  if (!["general", "files", "peers", "trackers"].includes(state.detailTab)) state.detailTab = "general";
+  document.querySelectorAll("#detail-tabs button[data-tab]").forEach(function (b) {
     b.classList.toggle("on", b.dataset.tab === state.detailTab);
   });
+  var t = state.torrents[state.detailId];
+  if (!t) { $("#detail-name").textContent = ""; $("#detail-body").textContent = "选中一个种子查看详情"; return; }
+  $("#detail-name").textContent = t.name;
   var body = $("#detail-body");
   if (state.detailTab === "general") {
     var err = errText(t);
@@ -604,7 +654,7 @@ $("#page-size").onchange = function () { state.pageSize = +this.value; state.pag
   }
   applyCollapsed(localStorage.getItem("trwc-detail-collapsed") === "1");
   toggle.onclick = function () { applyCollapsed(!detail.classList.contains("collapsed")); };
-  split.addEventListener("mousedown", function (e) {
+  split.addEventListener("pointerdown", function (e) {
     e.preventDefault();
     if (detail.classList.contains("collapsed")) applyCollapsed(false);
     var y0 = e.clientY, h0 = detail.offsetHeight;
@@ -614,16 +664,16 @@ $("#page-size").onchange = function () { state.pageSize = +this.value; state.pag
       detail.style.height = h + "px";
     }
     function up() {
-      document.removeEventListener("mousemove", move);
-      document.removeEventListener("mouseup", up);
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
       document.body.classList.remove("dragging-y");
       try { localStorage.setItem("trwc-detail-height", String(detail.offsetHeight)); } catch (err) {}
     }
-    document.addEventListener("mousemove", move);
-    document.addEventListener("mouseup", up);
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
   });
 })();
-document.querySelectorAll("#detail-tabs button").forEach(function (b) {
+document.querySelectorAll("#detail-tabs button[data-tab]").forEach(function (b) {
   b.onclick = function () { state.detailTab = b.dataset.tab; state._detailCache = null; renderDetail(); };
 });
 function setTimer() {

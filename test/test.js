@@ -180,6 +180,21 @@ server.listen(0, async () => {
     ok("left width drag persisted with bounds", appjs.includes("trwc-left-width") && appjs.includes("MIN = 160") && appjs.includes("MAX = 560"));
     ok("detail split + toggle", navHtml.includes('id="detail-split"') && navHtml.includes('id="detail-toggle"'));
     ok("detail height/collapse persisted with bounds", appjs.includes("trwc-detail-height") && appjs.includes("trwc-detail-collapsed") && navCss.includes("#detail.collapsed #detail-body{display:none}"));
+    // interaction regressions (headless-Chrome verified): bindings must not
+    // be nested inside other handlers or overwritten by broader selectors
+    ok("left split drag bound at top level (pointerdown + dblclick collapse)",
+       appjs.includes('split.addEventListener("pointerdown"') &&
+       appjs.includes('split.addEventListener("dblclick"') &&
+       appjs.includes("trwc-left-collapsed") &&
+       appjs.indexOf('$("#left-split")') > appjs.indexOf("applyNavCollapsed();"));
+    ok("statistics sub-blocks collapsible via delegation",
+       appjs.includes('data-stat="') && appjs.includes("trwc-stat-collapsed") &&
+       appjs.includes('$("#nav-statistics").addEventListener("click"'));
+    ok("detail tabs exclude toggle button",
+       !appjs.includes('querySelectorAll("#detail-tabs button")') &&
+       (appjs.match(/querySelectorAll\("#detail-tabs button\[data-tab\]"\)/g) || []).length === 2);
+    ok("header checkbox reflects page selection (unselect works)",
+       appjs.includes("pageSelected === pageRows.length") && appjs.includes("ckAll.indeterminate"));
     console.log("\n--- sample wire requests ---");
     requests.slice(0, 4).forEach(r => console.log(JSON.stringify(r)));
     console.log(`\nALL ${pass} TESTS PASS`);
