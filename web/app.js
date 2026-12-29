@@ -44,6 +44,8 @@ function trackerNames(t) {
   return names;
 }
 function trackerHost(t) { return trackerNames(t).join(";"); }
+function size1(v) { var t = F.size(v), m = t.match(/^(\d+\.\d)\d (\w+)$/);
+  return m ? m[1] + " " + m[2] : t; }
 function seeders(t) { return F.peerCounts(t).seeders; }
 function leechers(t) { return F.peerCounts(t).leechers; }
 
@@ -68,15 +70,19 @@ function loadTorrents() {
     if (hasNew) { state.loaded = false; return loadTorrents(); }
   }).catch(function (e) { toastErr("加载种子失败: ", e); });
 }
+function updateSubtitle() {
+  var parts = [];
+  if (state._stats) parts.push(state._stats.torrent_count.toLocaleString() + " 个种子");
+  if (state._seeding != null) parts.push(state._seeding.toLocaleString() + " 做种");
+  if (state._free) parts.push("可用空间 " + state._free);
+  if (parts.length) $("#subtitle").textContent = parts.join(" · ");
+}
 function applySession(r) {
   state.session = r;
-  $("#st-version").textContent = "Transmission " + (r.version || "") +
-    " · RPC " + (r.rpc_version_semver || r.rpc_version || "");
   $("#btn-alt").classList.toggle("on", !!r.alt_speed_enabled);
-  /* Old theme showFreeSpace: free space lives in the status bar only;
-     the nav [size] is the torrents' total size, not free space. */
   if (r.download_dir) rpc("free_space", { path: r.download_dir }).then(function (fs) {
-    $("#st-free").textContent = "可用空间 " + (fs.size_bytes === -1 ? "未知" : F.size(fs.size_bytes));
+    state._free = fs.size_bytes === -1 ? "未知" : F.size(fs.size_bytes);
+    updateSubtitle();
   }).catch(function () {});
 }
 function loadSession() { // resolves true on success, false on failure (incl. 401)
@@ -89,10 +95,7 @@ function loadStats() {
   return rpc("session_stats", {}).then(function (r) {
     /* Official web UI _updateStatusbar sums per-torrent rates;
        session_stats download_speed/upload_speed are not used. */
-    $("#st-count").textContent = "全部 " + r.torrent_count + " · 活动 " + r.active_torrent_count +
-      " · 暂停 " + r.paused_torrent_count;
-    $("#subtitle").textContent = r.torrent_count.toLocaleString() + " 个种子 · " +
-      r.active_torrent_count.toLocaleString() + " 活动 · " + r.paused_torrent_count.toLocaleString() + " 暂停";
+    state._stats = r; updateSubtitle();
     renderStatistics(r);
   }).catch(function () {});
 }
@@ -103,9 +106,9 @@ function loadStats() {
    subtitle rows are re-rendered on every refresh, so clicks are handled
    by one delegated listener on the container (bound once below), and the
    collapsed state is persisted and re-applied on each render. */
-var statCollapsed = { cumulative: false, current: false };
+var statCollapsed = { cumulative: false, current: true };
 try {
-  var savedStat = JSON.parse(localStorage.getItem("trwc-stat-collapsed") || "{}");
+  var savedStat = JSON.parse(localStorage.getItem("trwc-stat-collapsed-v2") || "{}");
   Object.keys(statCollapsed).forEach(function (k) {
     if (typeof savedStat[k] === "boolean") statCollapsed[k] = savedStat[k];
   });
@@ -113,7 +116,8 @@ try {
 function renderStatistics(r) {
   state._stats = r;
   /* Old formatSize(0) shows "0.00" (no unit) in statistics. */
-  function statSize(v) { return v === 0 ? "0.00" : F.size(v); }
+  function statSize(v) { return v === 0 ? "0.00" : size1(v); }
+  function statDur(v) { return F.duration(v).replace(/ \d+s$/, ""); }
   function block(key, title, st) {
     st = st || {};
     var collapsed = !!statCollapsed[key];
@@ -125,17 +129,17 @@ function renderStatistics(r) {
          root-level tree line continues below it. */
       return '<div class="nav-item stat"><span class="t-indent t-blank"></span><span class="t-indent t-blank"></span>' +
         '<span class="t-indent ' + (last ? "t-joinbottom" : "t-join") + '"></span>' +
-        '<i class="iconfont tr-icon-empty"></i><span class="nm">' + label + " " + value + "</span></div>";
+        '<span class="nm">' + label + '</span><span class="stat-val">' + value + "</span></div>";
     }
     return '<div class="nav-subtitle" data-stat="' + key + '" title="点击折叠/展开">' +
       '<span class="t-indent t-blank"></span><span class="t-hit' + (collapsed ? "" : " open") + ' last"></span>' +
       '<i class="iconfont tr-icon-folder"></i>' + title + "</div>" +
       '<div class="stat-rows" data-stat-rows="' + key + '"' + (collapsed ? ' style="display:none"' : "") + ">" +
-      row("已上传：", statSize(st.uploaded_bytes)) +
-      row("已下载：", statSize(st.downloaded_bytes)) +
-      row("已添加文件：", st.files_added == null ? "-" : st.files_added) +
-      row("会话次数：", st.session_count == null ? "-" : st.session_count) +
-      row("活动时间：", F.duration(st.seconds_active), true) + "</div>";
+      row(key === "cumulative" ? "累计上传" : "本次上传", statSize(st.uploaded_bytes)) +
+      row(key === "cumulative" ? "累计下载" : "本次下载", statSize(st.downloaded_bytes)) +
+      row("运行时间", statDur(st.seconds_active)) +
+      row("会话次数", st.session_count == null ? "-" : st.session_count) +
+      row("已添加文件", st.files_added == null ? "-" : st.files_added, true) + "</div>";
   }
   $("#nav-statistics").innerHTML =
     block("cumulative", "累计", r.cumulative_stats) + block("current", "当前会话", r.current_stats);
@@ -145,7 +149,7 @@ $("#nav-statistics").addEventListener("click", function (e) {
   if (!sub) return;
   var key = sub.dataset.stat;
   statCollapsed[key] = !statCollapsed[key];
-  try { localStorage.setItem("trwc-stat-collapsed", JSON.stringify(statCollapsed)); } catch (err) {}
+  try { localStorage.setItem("trwc-stat-collapsed-v2", JSON.stringify(statCollapsed)); } catch (err) {}
   if (state._stats) renderStatistics(state._stats);
 });
 function refresh() {
@@ -189,11 +193,12 @@ function navItem(type, value, label, count, title, icon, depth, last, free) {
   var ind = "";
   for (var i = 0; i < (depth || 0); i++)
     ind += '<span class="t-indent' + (i === depth - 1 ? (last ? " t-joinbottom" : " t-join") : " t-line") + '"></span>';
-  return '<div class="nav-item' + on + '" data-type="' + type + '" data-value="' + esc(value) + '">' + ind +
+  return '<div class="nav-item' + on + '" data-type="' + type + '" data-value="' + esc(value) + '"' +
+    (depth ? ' style="padding-left:' + (10 + depth * 18) + 'px"' : "") + ">" + ind +
     (icon ? '<i class="iconfont ' + icon + '"></i>' : "") +
-    '<span class="nm" title="' + esc(title || label) + '">' + esc(label) +
-    ' <span class="cnt">(' + count + ")</span></span>" +
-    (free ? '<span class="free">[' + esc(free) + "]</span>" : "") + "</div>";
+    '<span class="nm" title="' + esc(title || label) + '">' + esc(label) + "</span>" +
+    '<span class="cnt' + (value === "warning" && count > 0 ? " warn" : "") + '">' +
+    Number(count).toLocaleString() + "</span></div>";
 }
 /* Download-directory tree, old theme口径: one node per path segment,
    ancestor counts include all descendants; selecting a node filters its
@@ -203,7 +208,7 @@ var folderExpanded = {};
 try { folderExpanded = JSON.parse(localStorage.getItem("trwc-folder-expanded") || "{}"); } catch (e) {}
 function isFolderExpanded(node) {
   if (typeof folderExpanded[node.path] === "boolean") return folderExpanded[node.path];
-  return Object.keys(node.children).length === 1;
+  return node.path.split("/").filter(Boolean).length <= 2;
 }
 function renderFolderNodes(children, depth) {
   return Object.keys(children).sort(function (a, b) { return a.localeCompare(b); }).map(function (k) {
@@ -218,19 +223,19 @@ function renderFolderNodes(children, depth) {
     var hit = hasKids
       ? '<span class="t-hit tree-arrow' + (open ? " open" : "") + (isLast ? " last" : "") + '" data-path="' + esc(node.path) + '"></span>'
       : "";
-    return '<div class="nav-item' + on + '" data-type="folder" data-value="' + esc(node.path) + '">' + ind + hit +
+    return '<div class="nav-item' + on + '" data-type="folder" data-value="' + esc(node.path) +
+      '" style="padding-left:' + (10 + depth * 18) + 'px">' + ind + hit +
       '<i class="iconfont tr-icon-folder"></i><span class="nm" title="' + esc(node.path) + '">' +
-      esc(node.name) + ' <span class="cnt">(' + node.count + ")</span></span>" +
-      (node.size > 0 ? '<span class="free">[' + esc(F.size(node.size)) + "]</span>" : "") + "</div>" +
+      esc(node.name) + '</span><span class="cnt">' + node.count.toLocaleString() + "</span></div>" +
       (open ? renderFolderNodes(node.children, depth + 1) : "");
   }).join("");
 }
 /* Collapsible nav groups, defaults follow original theme tree:
    folders/servers state:"closed", labels open; state persisted like lastUIStatus. */
 var NAV_GROUPS = { folders: "#nav-folders", trackers: "#nav-trackers", statistics: "#nav-statistics", labels: "#nav-labels" };
-var navCollapsed = { folders: true, trackers: true, statistics: false, labels: false };
+var navCollapsed = { folders: false, trackers: false, statistics: false, labels: false };
 try {
-  var savedNav = JSON.parse(localStorage.getItem("trwc-nav-collapsed-v2") || "{}");
+  var savedNav = JSON.parse(localStorage.getItem("trwc-nav-collapsed-v3") || "{}");
   Object.keys(NAV_GROUPS).forEach(function (k) {
     if (typeof savedNav[k] === "boolean") navCollapsed[k] = savedNav[k];
   });
@@ -246,7 +251,7 @@ document.querySelectorAll(".nav-title[data-group]").forEach(function (title) {
   title.onclick = function () {
     var k = title.dataset.group;
     navCollapsed[k] = !navCollapsed[k];
-    try { localStorage.setItem("trwc-nav-collapsed-v2", JSON.stringify(navCollapsed)); } catch (e) {}
+    try { localStorage.setItem("trwc-nav-collapsed-v3", JSON.stringify(navCollapsed)); } catch (e) {}
     applyNavCollapsed();
   };
 });
@@ -259,7 +264,7 @@ applyNavCollapsed();
    split bar to collapse/expand the whole left column. */
 (function () {
   var left = $("#left"), split = $("#left-split"), MIN = 160, MAX = 560;
-  var saved = parseInt(localStorage.getItem("trwc-left-width") || "", 10);
+  var saved = parseInt(localStorage.getItem("trwc-left-width-v2") || "", 10);
   if (saved >= MIN && saved <= MAX) left.style.width = saved + "px";
   function applyLeftCollapsed(c) {
     left.style.display = c ? "none" : "";
@@ -283,7 +288,7 @@ applyNavCollapsed();
       document.removeEventListener("pointermove", move);
       document.removeEventListener("pointerup", up);
       document.body.classList.remove("dragging");
-      try { localStorage.setItem("trwc-left-width", String(left.offsetWidth)); } catch (err) {}
+      try { localStorage.setItem("trwc-left-width-v2", String(left.offsetWidth)); } catch (err) {}
     }
     document.addEventListener("pointermove", move);
     document.addEventListener("pointerup", up);
@@ -321,28 +326,32 @@ function renderNav(list) {
   /* Old order: downloading, paused, seeding, checking, active, error,
      warning; waiting child node appears only when its count > 0.
      全部 right side is total torrent size (showNodeMoreInfos), not free space. */
-  var stItems = [["downloading", "下载中", "downloadwait"], ["paused", "已暂停"],
-    ["seeding", "正在做种", "seedwait"], ["checking", "正在校验", "checkwait"],
-    ["active", "活动中"], ["error", "错误"], ["warning", "警告"]];
+  state._seeding = c.seeding; updateSubtitle();
+  var stItems = [["downloading", "下载中", "downloadwait"], ["seeding", "做种中", "seedwait"],
+    ["paused", "已暂停"], ["warning", "警告"]];
   $("#nav-status").innerHTML =
-    navItem("status", "all", "全部", c.all, null, NAV_ICONS.all, 0, false,
-      totalSize > 0 ? F.size(totalSize) : null) +
-    stItems.map(function (it, i) {
-      var html = navItem("status", it[0], it[1], c[it[0]], null, NAV_ICONS[it[0]], 1, i === stItems.length - 1);
+    navItem("status", "all", "全部", c.all, null, NAV_ICONS.all, 0, false) +
+    stItems.map(function (it) {
+      var html = navItem("status", it[0], it[1], c[it[0]], null, NAV_ICONS[it[0]], 0, false);
       if (it[2] && c[it[2]] > 0)
-        html += navItem("status", it[2], "等待中", c[it[2]], null, "tr-icon-wait", 2, true);
+        html += navItem("status", it[2], "等待中", c[it[2]], null, "tr-icon-wait", 1, true);
       return html;
-    }).join("");
+    }).join("") +
+    (c.checking + c.checkwait > 0
+      ? navItem("status", "checking", "正在校验", c.checking, null, NAV_ICONS.checking, 1, true) : "") +
+    (c.active > 0
+      ? navItem("status", "active", "活动中", c.active, null, NAV_ICONS.active, 1, true) : "") +
+    (c.error > 0
+      ? navItem("status", "error", "错误", c.error, null, NAV_ICONS.error, 1, true) : "");
   function group(el, obj, type) {
     var ks = Object.keys(obj).sort();
     $(el).innerHTML = ks.map(function (k, i) {
       if (type === "tracker") { // old: name (count) [total size], error icon if disconnected
         var tr = obj[k];
         return navItem(type, k, k, tr.count, null,
-          tr.connected ? "tr-icon-server" : "tr-icon-server-error", 1, i === ks.length - 1,
-          tr.size > 0 ? F.size(tr.size) : null);
+          tr.connected ? "tr-icon-server" : "tr-icon-server-error", 0, false);
       }
-      return navItem(type, k, k, obj[k], null, "tr-icon-labels", 1, i === ks.length - 1);
+      return navItem(type, k, k, obj[k], null, "tr-icon-labels", 0, false);
     }).join("") || '<div class="nav-item"><span class="nm">-</span></div>';
   }
   $("#nav-folders").innerHTML = renderFolderNodes(F.folderTree(folderDirs).children, 0) ||
@@ -365,64 +374,75 @@ function renderNav(list) {
 
 /* ---------- table (columns reference original torrent-fields.json) ---------- */
 var COLS = [
-  { key: "_ck", w: 36, label: "", cls: "ctr" },
-  { key: "name", w: 420, label: "名称" },
-  { key: "total_size", w: 90, label: "总大小", cls: "num", fmt: function (t) { return F.size(t.total_size); } },
-  { key: "percent_done", w: 150, label: "进度", cls: "ctr", fmt: function (t) {
-      /* Old getTorrentProgressBar: percent toFixed(2), bar color by
-         status, warning/error override; checking shows recheck %. */
-      var p = ((t.percent_done || 0) * 100).toFixed(2);
+  { key: "_ck", w: 28, label: "", cls: "ctr" },
+  { key: "name", w: 296, label: "名称" },
+  { key: "total_size", w: 78, label: "大小", cls: "num", fmt: function (t) {
+      return size1(t.total_size); } },
+  { key: "percent_done", w: 136, label: "进度", fmt: function (t) {
+      var p = (t.percent_done || 0) * 100;
       var cls = t.error !== 0 ? "bar-error" : F.warning(t) ? "bar-warning"
         : t.status === 0 ? "bar-stop" : (t.status === 1 || t.status === 2) ? "bar-check"
         : (t.status === 5 || t.status === 6) ? "bar-seed" : "bar-download";
-      var text = t.status === 2 ? ((t.recheck_progress || 0) * 100).toFixed(2) + "%" : p + "%";
-      /* Percent text overlays inside the bar (old .torrent-progress-text);
-         appending it after a width:100% bar overflowed the cell and only
-         stray dots of the clipped text showed. */
-      return '<span class="bar ' + cls + '" title="' + p + '%"><i style="width:' + p + '%"></i><b class="bar-text">' + text + "</b></span>"; } },
-  { key: "_remaining", w: 90, label: "剩余时间", cls: "num", fmt: function (t) { return F.remaining(t); } },
-  { key: "upload_ratio", w: 70, label: "分享率", cls: "num", fmt: function (t) {
-      var r = F.ratioOf(t);
-      return '<span class="' + (r !== -1 && r < 1 ? "warn" : "") + '">' + F.ratio(r) + "</span>"; } },
-  { key: "status", w: 76, label: "状态", cls: "ctr", fmt: function (t) {
-      var txt = STATUS[t.status] || t.status;
-      if (t.error !== 0) return '<span class="err">' + txt + "</span>";
-      if (F.warning(t)) return '<span class="warn" title="' + esc(F.warning(t)) + '">' + txt + "</span>";
-      return txt; } },
-  { key: "_seed", w: 76, label: "种子", cls: "ctr", fmt: function (t) { return seeders(t) + " (" + (t.peers_sending_to_us || 0) + ")"; } },
-  { key: "_leech", w: 76, label: "下载", cls: "ctr", fmt: function (t) { return leechers(t) + " (" + (t.peers_getting_from_us || 0) + ")"; } },
-  { key: "rate_download", w: 104, label: "下载速度", cls: "num", fmt: function (t) { return F.speed(t.rate_download); } },
-  { key: "rate_upload", w: 104, label: "上传速度", cls: "num", fmt: function (t) { return F.speed(t.rate_upload); } },
+      var text = Math.round(t.status === 2 ? (t.recheck_progress || 0) * 100 : p) + "%";
+      return '<span class="bar ' + cls + '" title="' + p.toFixed(2) + '%"><i style="width:' + p + '%"></i><b class="bar-text">' + text + "</b></span>"; } },
+  { key: "status", w: 78, label: "状态", fmt: function (t) {
+      var map = { 0: ["已暂停", "paused"], 1: ["等待校验", "check"], 2: ["校验中", "check"],
+        3: ["等待下载", "down"], 4: ["下载中", "down"], 5: ["等待做种", "seed"], 6: ["做种", "seed"] };
+      var m = map[t.status] || [STATUS[t.status] || t.status, "paused"];
+      if (t.error !== 0) m = ["错误", "error"];
+      else if (F.warning(t)) m = ["警告", "warn"];
+      return '<span class="status-pill ' + m[1] + '" title="' + esc(errText(t)) + '">' + m[0] + "</span>"; } },
+  { key: "rate_download", w: 86, label: "下载速度", cls: "num", fmt: function (t) { return F.speed(t.rate_download); } },
+  { key: "rate_upload", w: 86, label: "上传速度", cls: "num", fmt: function (t) { return F.speed(t.rate_upload); } },
+  { key: "upload_ratio", w: 60, label: "分享率", cls: "num", fmt: function (t) {
+      return F.ratio(F.ratioOf(t)); } },
+  { key: "_remaining", w: 70, label: "剩余", cls: "num", fmt: function (t) {
+      if (!t.left_until_done) return "—";
+      if (!(t.rate_download > 0)) return "∞";
+      var sec = Math.floor(t.left_until_done / t.rate_download);
+      if (sec < 60) return sec + " 秒";
+      if (sec < 3600) return Math.round(sec / 60) + " 分钟";
+      if (sec < 86400) return (sec / 3600).toFixed(1).replace(/\.0$/, "") + " 小时";
+      return (sec / 86400).toFixed(1).replace(/\.0$/, "") + " 天"; } },
+  { key: "_peers", w: 82, label: "种子 / 用户", cls: "num", fmt: function (t) {
+      return seeders(t).toLocaleString() + " / " + leechers(t).toLocaleString(); } },
+  { key: "_tracker", w: 132, label: "TRACKER", cls: "muted-cell", fmt: function (t) {
+      var hosts = [];
+      (t.tracker_stats || []).forEach(function (st) {
+        var h = String(st.host || st.announce || "").replace(/^\w+:\/\//, "").split("/")[0];
+        if (h && hosts.indexOf(h) < 0) hosts.push(h);
+      });
+      return esc(hosts.join(";")); } },
+  { key: "labels", w: 54, label: "标签", cls: "muted-cell", fmt: function (t) { return esc((t.labels || []).join(", ")); } },
+  { key: "added_date", w: 90, label: "添加时间", cls: "num muted-cell", fmt: function (t) {
+      return t.added_date ? F.time(t.added_date).slice(0, 10) : "-"; } },
   { key: "_complete", w: 92, label: "已完成", cls: "num", fmt: function (t) { return F.size(Math.max(0, (t.total_size || 0) - (t.left_until_done || 0))); } },
   { key: "uploaded_ever", w: 92, label: "已上传", cls: "num", fmt: function (t) { return F.size(t.uploaded_ever); } },
-  { key: "added_date", w: 144, label: "添加时间", cls: "ctr", fmt: function (t) { return F.time(t.added_date); } },
+  { key: "_seed", w: 76, label: "种子", cls: "ctr", fmt: function (t) { return seeders(t) + " (" + (t.peers_sending_to_us || 0) + ")"; } },
+  { key: "_leech", w: 76, label: "下载", cls: "ctr", fmt: function (t) { return leechers(t) + " (" + (t.peers_getting_from_us || 0) + ")"; } },
   { key: "id", w: 56, label: "ID", cls: "ctr" },
   { key: "queue_position", w: 52, label: "队列", cls: "ctr" },
-  { key: "_tracker", w: 150, label: "服务器", fmt: function (t) { return esc(trackerHost(t)); } },
   { key: "download_dir", w: 230, label: "保存目录", fmt: function (t) { return esc(t.download_dir); } },
   { key: "activity_date", w: 144, label: "最后活动于", cls: "ctr", fmt: function (t) { return F.time(t.activity_date); } },
-  { key: "labels", w: 100, label: "用户标签", fmt: function (t) { return esc((t.labels || []).join(", ")); } },
   { key: "done_date", w: 144, label: "完成时间", cls: "ctr", fmt: function (t) { return F.time(t.done_date); } }
 ];
 /* Column widths, old-theme EasyUI datagrid style: drag the header
    separator to resize, persisted like the other layout state.
    Double-click a separator to reset that column to its default. */
 var colWidths = {};
-try { colWidths = JSON.parse(localStorage.getItem("trwc-col-widths") || "{}") || {}; } catch (e) {}
+try { colWidths = JSON.parse(localStorage.getItem("trwc-col-widths-v2") || "{}") || {}; } catch (e) {}
 function colWidth(c) {
   var w = +colWidths[c.key];
   return w >= 36 && w <= 800 ? w : c.w;
 }
 function saveColWidths() {
-  try { localStorage.setItem("trwc-col-widths", JSON.stringify(colWidths)); } catch (e) {}
+  try { localStorage.setItem("trwc-col-widths-v2", JSON.stringify(colWidths)); } catch (e) {}
 }
 function render() {
   var list = all();
   renderNav(list);
   var sumDown = 0, sumUp = 0;
   list.forEach(function (t) { sumDown += t.rate_download || 0; sumUp += t.rate_upload || 0; });
-  $("#st-down").textContent = F.speed(sumDown);
-  $("#st-up").textContent = F.speed(sumUp);
   $("#top-down").textContent = F.speed(sumDown);
   $("#top-up").textContent = F.speed(sumUp);
   var rows = list.filter(matchFilter);
@@ -507,7 +527,8 @@ function render() {
   if (ckAll) ckAll.indeterminate = pageSelected > 0 && pageSelected < pageRows.length;
   $("#tbody").innerHTML = pageRows.map(function (t) {
     var err = errText(t);
-    return '<tr data-id="' + t.id + '"' + (state.selected[t.id] ? ' class="sel"' : "") + ">" +
+    var rowCls = state.selected[t.id] || state.detailId === t.id ? ' class="sel"' : "";
+    return '<tr data-id="' + t.id + '"' + rowCls + ">" +
       COLS.map(function (c) {
         if (c.key === "_ck") return '<td class="ctr"><input type="checkbox" class="ck" data-id="' + t.id + '"' + (state.selected[t.id] ? " checked" : "") + "></td>";
         if (c.key === "name") return '<td class="name-cell" title="' + esc(t.name) + (err ? "\n" + esc(err) : "") + '">' +
@@ -534,12 +555,12 @@ function render() {
       showCtxMenu(e.clientX, e.clientY);
     };
   });
-  $("#page-info").textContent = "第 " + state.page + " / " + pages + " 页，共 " + rows.length + " 个";
+  $("#page-info").textContent = state.page + " / " + pages + " 页 · 共 " + rows.length.toLocaleString() + " 个 ·";
   var selCount = Object.keys(state.selected).length;
   /* Selection survives paging/filtering, so offer an explicit clear-all:
      cancelling must never depend on the header checkbox state alone. */
   $("#sel-info").innerHTML = "已选 " + selCount + " 个" +
-    (selCount ? ' <button id="sel-clear" title="清除全部选择">清除选择</button>' : "");
+    (selCount ? ' <button id="sel-clear" title="清除全部选择">清除</button>' : "") + " ·";
   var selClear = $("#sel-clear");
   if (selClear) selClear.onclick = function () { state.selected = {}; render(); };
   if (state.detailId && state.torrents[state.detailId]) renderDetail(false);
@@ -597,22 +618,22 @@ function geoPump() {
    online lookup above), address stays a plain IP:port. Column widths
    drag/persist/reset exactly like the main torrent table. */
 var PEER_COLS = [
-  { key: "country", w: 76, label: "国家", cls: "ctr" },
-  { key: "address", w: 230, label: "地址" },
-  { key: "client", w: 170, label: "客户端" },
-  { key: "progress", w: 64, label: "进度", cls: "ctr" },
-  { key: "down", w: 104, label: "下载", cls: "num" },
-  { key: "up", w: 104, label: "上传", cls: "num" },
+  { key: "country", w: 92, label: "国家" },
+  { key: "address", w: 330, label: "地址" },
+  { key: "client", w: 300, label: "客户端" },
+  { key: "down", w: 150, label: "下载", cls: "num" },
+  { key: "up", w: 150, label: "上传", cls: "num" },
+  { key: "progress", w: 84, label: "进度", cls: "num" },
   { key: "flags", w: 80, label: "标志" }
 ];
 var peerColWidths = {};
-try { peerColWidths = JSON.parse(localStorage.getItem("trwc-peer-col-widths") || "{}") || {}; } catch (e) {}
+try { peerColWidths = JSON.parse(localStorage.getItem("trwc-peer-col-widths-v2") || "{}") || {}; } catch (e) {}
 function peerColWidth(c) {
   var w = +peerColWidths[c.key];
   return w >= 36 && w <= 800 ? w : c.w;
 }
 function savePeerColWidths() {
-  try { localStorage.setItem("trwc-peer-col-widths", JSON.stringify(peerColWidths)); } catch (e) {}
+  try { localStorage.setItem("trwc-peer-col-widths-v2", JSON.stringify(peerColWidths)); } catch (e) {}
 }
 function bindPeerCols() {
   document.querySelectorAll("#detail-body th[data-peer-key]").forEach(function (th) {
@@ -669,8 +690,15 @@ function renderDetail(fetchMore) {
     b.classList.toggle("on", b.dataset.tab === state.detailTab);
   });
   var t = state.torrents[state.detailId];
-  if (!t) { $("#detail-name").textContent = ""; $("#detail-body").textContent = "选中一个种子查看详情"; return; }
+  if (!t) { $("#detail-name").textContent = ""; $("#detail-meta").innerHTML = "";
+    $("#detail-body").textContent = "选中一个种子查看详情"; return; }
   $("#detail-name").textContent = t.name;
+  var dmap = { 0: ["已暂停", "paused"], 4: ["下载中", "down"], 6: ["做种中", "seed"] };
+  var dm = t.error !== 0 ? ["错误", "error"] : F.warning(t) ? ["警告", "warn"]
+    : dmap[t.status] || [STATUS[t.status] || "", "paused"];
+  $("#detail-meta").innerHTML = '<span class="status-pill ' + dm[1] + '">' + dm[0] + "</span>" +
+    '<span class="detail-sub">' + size1(t.total_size) +
+    " · 分享率 " + F.ratio(F.ratioOf(t)) + "</span>";
   var body = $("#detail-body");
   if (state.detailTab === "general") {
     var err = errText(t);
@@ -711,9 +739,10 @@ function renderDetail(fetchMore) {
             c.label + '<span class="col-resize" title="拖动调整列宽，双击恢复默认"></span></th>';
         }).join("") + "</tr>" +
         (d.peers || []).map(function (p) {
-          return '<tr><td class=ctr><span data-geo-ip="' + esc(p.address) + '">' + geoLabel(p.address) + '</span></td><td>' + esc(p.address) + ":" + p.port + "</td><td>" + esc(p.client_name) +
-            '</td><td class=ctr>' + Math.round((p.progress || 0) * 100) + '%</td><td class=num>' + F.speed(p.rate_to_client) +
-            '</td><td class=num>' + F.speed(p.rate_to_peer) + "</td><td>" + esc(p.flag_str) + "</td></tr>";
+          return '<tr><td><span data-geo-ip="' + esc(p.address) + '">' + geoLabel(p.address) + '</span></td><td class="muted-cell">' + esc(p.address) + ":" + p.port + "</td><td>" + esc(p.client_name) +
+            '</td><td class=num>' + (p.rate_to_client ? F.speed(p.rate_to_client) : "—") +
+            '</td><td class=num>' + (p.rate_to_peer ? F.speed(p.rate_to_peer) : "—") +
+            '</td><td class=num>' + Math.round((p.progress || 0) * 100) + "%</td><td>" + esc(p.flag_str) + "</td></tr>";
         }).join("") + "</table>";
     } else {
       state._trackerList = d.tracker_list || "";
@@ -772,7 +801,7 @@ function act(method, ids) {
 }
 function openDlg(id) { var d = $(id); if (!d.open) d.showModal(); return d; }
 
-document.querySelectorAll("#toolbar button[data-act]").forEach(function (btn) {
+document.querySelectorAll("button[data-act]").forEach(function (btn) {
   btn.onclick = function () {
     var a = btn.dataset.act, ids = selectedIds();
     if (a === "start") act("torrent_start", ids);
@@ -802,9 +831,41 @@ document.querySelectorAll("#toolbar button[data-act]").forEach(function (btn) {
       $("#loc-dir").value = state.torrents[ids[0]].download_dir || ""; openDlg("#dlg-location");
     }
     else if (a === "tracker-replace") openTrackerReplace(ids.length ? "selected" : "all");
+    else if (a === "labels") {
+      if (!ids.length) return toast("请先选择种子");
+      $("#labels-text").value = (state.torrents[ids[0]].labels || []).join(", ");
+      openDlg("#dlg-labels");
+    }
+    else if (a === "queue") showQueueMenu(btn);
     else if (a === "config") openConfig();
+    hideMoreMenu();
   };
 });
+function hideMoreMenu() { var m = $("#more-menu"); if (m) m.hidden = true; }
+$("#btn-more").onclick = function (e) {
+  e.stopPropagation();
+  var m = $("#more-menu"); m.hidden = !m.hidden;
+};
+document.addEventListener("click", function (e) {
+  if (!e.target.closest || !e.target.closest("#more-wrap")) hideMoreMenu();
+});
+function showQueueMenu(btn) {
+  var ids = selectedIds();
+  if (!ids.length) return toast("请先选择种子");
+  var r = btn.getBoundingClientRect();
+  var items = [["queue_move_top", "队列排到最前"], ["queue_move_up", "队列向上移动"],
+    ["queue_move_down", "队列向下移动"], ["queue_move_bottom", "队列排到最后"]];
+  var menu = $("#ctx-menu");
+  menu.innerHTML = items.map(function (it) {
+    return '<div class="ctx-item" data-act="' + it[0] + '">' + ctxIcon(it[0]) + it[1] + "</div>";
+  }).join("");
+  menu.hidden = false;
+  menu.style.left = Math.min(r.left, window.innerWidth - 220) + "px";
+  menu.style.top = (r.bottom + 6) + "px";
+  menu.querySelectorAll(".ctx-item").forEach(function (el) {
+    el.onclick = function () { hideCtxMenu(); act(el.dataset.act, ids); };
+  });
+}
 $("#btn-about").onclick = function () { openDlg("#dlg-about"); };
 $("#add-ok").onclick = function () {
   var dir = $("#add-dir").value.trim(), paused = $("#add-paused").checked;
@@ -934,27 +995,44 @@ function copyText(text, okMsg) {
     ta.remove();
   }
 }
+var CTX_ICONS = {
+  start: '<path d="M7 5v14l11-7z"/>', stop: '<path d="M8 5v14M16 5v14"/>',
+  location: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  "tracker-replace": '<path d="M4 7h13l-3-3M20 17H7l3 3"/>',
+  labels: '<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.5" cy="8.5" r="1.4"/>',
+  rename: '<path d="M5 19h4L20 8l-4-4L5 15z"/><path d="m13.5 6.5 4 4"/>',
+  verify: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  reannounce: '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/>',
+  "copy-path": '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+  "copy-magnet": '<path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 3h4v5H6zM14 3h4v5h-4z"/>',
+  trackers: '<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/>',
+  remove: '<path d="M5 7h14M10 7V5h4v2m-7 0 1 13h8l1-13M10 11v6M14 11v6"/>'
+};
+function ctxIcon(act) {
+  var d = CTX_ICONS[act] || (act.indexOf("queue_move") === 0
+    ? '<path d="m12 4 9 5-9 5-9-5z"/><path d="m3 14 9 5 9-5"/>' : "");
+  return '<svg viewBox="0 0 24 24" aria-hidden="true">' + d + "</svg>";
+}
 function hideCtxMenu() { $("#ctx-menu").hidden = true; }
 function showCtxMenu(x, y) {
   var ids = selectedIds();
   var items = [
-    ["start", "开始"], ["stop", "暂停"], "-",
-    ["rename", "改名"], ["remove", "删除"], ["verify", "校验"], "-",
-    ["reannounce", "获取更多Peer"], ["location", "变更数据保存目录"],
-    ["copy-path", "复制保存目录到剪切板"], "-",
+    ["start", "开始"], ["stop", "暂停"], ["location", "改目录"],
+    ["tracker-replace", "替换 Tracker"], ["labels", "设置标签"],
     ["queue_move_top", "队列排到最前"], ["queue_move_up", "队列向上移动"],
     ["queue_move_down", "队列向下移动"], ["queue_move_bottom", "队列排到最后"],
-    ["copy-magnet", "复制磁力链接到剪切板"], "-",
-    ["labels", "设置用户标签"], ["trackers", "编辑 Tracker"],
-    ["tracker-replace", "替换 Tracker"]
+    "-", ["rename", "改名"], ["verify", "校验"],
+    ["reannounce", "获取更多Peer"], ["copy-path", "复制保存目录到剪切板"],
+    ["copy-magnet", "复制磁力链接到剪切板"], ["trackers", "编辑 Tracker"],
+    "-", ["remove", "删除"]
   ];
   var menu = $("#ctx-menu");
   menu.innerHTML = items.map(function (it) {
     return it === "-" ? '<div class="ctx-sep"></div>'
-      : '<div class="ctx-item" data-act="' + it[0] + '">' + it[1] + "</div>";
+      : '<div class="ctx-item" data-act="' + it[0] + '">' + ctxIcon(it[0]) + it[1] + "</div>";
   }).join("");
   menu.hidden = false;
-  menu.style.left = Math.min(x, window.innerWidth - 200) + "px";
+  menu.style.left = Math.min(x, window.innerWidth - 224) + "px";
   menu.style.top = Math.min(y, window.innerHeight - menu.offsetHeight - 8) + "px";
   menu.querySelectorAll(".ctx-item").forEach(function (el) {
     el.onclick = function () { hideCtxMenu(); ctxAction(el.dataset.act, ids); };
@@ -962,7 +1040,7 @@ function showCtxMenu(x, y) {
 }
 function ctxAction(a, ids) {
   if (["start", "stop", "verify", "reannounce", "rename", "remove", "location"].indexOf(a) >= 0) {
-    var btn = document.querySelector('#toolbar button[data-act="' + a + '"]');
+    var btn = document.querySelector('button[data-act="' + a + '"]');
     if (btn) btn.click(); // reuse toolbar path incl. remove confirm dialog
     return;
   }

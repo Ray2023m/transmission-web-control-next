@@ -172,24 +172,42 @@ server.listen(0, async () => {
     const navCss = fs2.readFileSync(path2.join(__dirname, "../web/style.css"), "utf8");
     const appjs = fs2.readFileSync(path2.join(__dirname, "../web/app.js"), "utf8");
     ok("nav head + split handle", navHtml.includes("nav-head") && navHtml.includes('id="left-split"'));
-    ok("statistics expanded by default", appjs.includes("statistics: false") && appjs.includes("trwc-nav-collapsed-v2"));
+    ok("statistics expanded by default", appjs.includes("statistics: false") && appjs.includes("trwc-nav-collapsed-v3"));
     ok("statistics group last", navHtml.indexOf('data-group="statistics"') > navHtml.indexOf('data-group="labels"'));
     ok("iconfont + tree sprite embedded", navCss.includes("@font-face") && navCss.includes("data:font/woff;base64") && navCss.includes("data:image/png;base64"));
     ok("selected nav lemon-soft highlight (new design)", navCss.includes(".nav-item.on{background:var(--sel)"));
-    ok("all toolbar actions flat, no more menu, about kept",
-       !navHtml.includes('id="btn-more"') && !navHtml.includes('id="more-menu"') &&
-       !navHtml.includes('id="more-wrap"') && !appjs.includes("hideMoreMenu") &&
-       !navCss.includes("#more-menu") &&
-       ["add","start","stop","remove","verify","reannounce","tracker-replace","rename","location","start-all","stop-all","alt-speed","config","reload"]
+    ok("preview toolbar: primary row + more menu, about icon kept",
+       navHtml.includes('id="btn-more"') && navHtml.includes('id="more-menu"') &&
+       appjs.includes("hideMoreMenu") && navCss.includes("#more-menu") &&
+       ["add","start","stop","remove","verify","reannounce","tracker-replace","rename","location","labels","queue","start-all","stop-all","alt-speed","config","reload"]
          .every(a => navHtml.includes('data-act="' + a + '"')) &&
-       navHtml.indexOf('data-act="verify"') > navHtml.indexOf('data-act="remove"') &&
-       navHtml.indexOf('data-act="alt-speed"') < navHtml.indexOf('data-act="config"') &&
+       navHtml.indexOf('data-act="start"') < navHtml.indexOf('data-act="stop"') &&
+       navHtml.indexOf('data-act="stop"') < navHtml.indexOf('data-act="verify"') &&
+       navHtml.indexOf('data-act="verify"') < navHtml.indexOf('data-act="remove"') &&
+       navHtml.indexOf('data-act="remove"') < navHtml.indexOf('data-act="location"') &&
        navHtml.includes('id="btn-about"') && appjs.includes('$("#btn-about")') &&
        navCss.includes("--accent:#E7FE56"));
+    ok("preview layout: no statusbar, stats card pinned, nav order folders>trackers>labels>stats",
+       !navHtml.includes('id="statusbar"') && navHtml.includes('id="stats-card"') &&
+       navCss.includes("#stats-card{flex:none") &&
+       navHtml.indexOf('data-group="folders"') < navHtml.indexOf('data-group="trackers"') &&
+       navHtml.indexOf('data-group="trackers"') < navHtml.indexOf('data-group="labels"') &&
+       navHtml.indexOf('data-group="labels"') < navHtml.indexOf('data-group="statistics"') &&
+       navHtml.indexOf('id="pager"') < navHtml.indexOf('id="main"'));
+    ok("preview columns order + status pill + peers combined",
+       appjs.indexOf('key: "name"') < appjs.indexOf('key: "total_size"') &&
+       appjs.indexOf('key: "percent_done"') < appjs.indexOf('key: "status"') &&
+       appjs.indexOf('key: "status"') < appjs.indexOf('key: "rate_download"') &&
+       appjs.indexOf('key: "_peers"') < appjs.indexOf('key: "_tracker"') &&
+       appjs.indexOf('key: "_tracker"') < appjs.indexOf('key: "labels"') &&
+       appjs.includes('label: "种子 / 用户"') && appjs.includes('label: "TRACKER"') &&
+       appjs.includes("status-pill") && navCss.includes(".status-pill.seed{color:var(--seed)"));
+    ok("preview subtitle seeding + free space", appjs.includes("state._seeding = c.seeding") &&
+       appjs.includes('" 做种"') && appjs.includes('"可用空间 " + state._free'));
     ok("status icons mapped", ["tr-icon-home","tr-icon-download","tr-icon-pause2","tr-icon-upload","tr-icon-data-check","tr-icon-actively","tr-icon-errors","tr-icon-warning"].every(c => appjs.includes(c) && navCss.includes("." + c + ":before")));
-    ok("nav right size is total size, free space statusbar only", appjs.includes("totalSize > 0 ? F.size(totalSize)") && !appjs.includes("state.freeSpace") && navCss.includes(".nav-item .free{flex:none;margin-left:auto"));
+    ok("nav counts right-aligned plain numbers (preview)", appjs.includes('class="cnt') && navCss.includes(".nav-item .cnt{margin-left:auto") && !appjs.includes("totalSize > 0 ? F.size(totalSize)"));
     ok("left width drag persisted with bounds", appjs.includes("trwc-left-width") && appjs.includes("MIN = 160") && appjs.includes("MAX = 560"));
-    ok("detail split + toggle", navHtml.includes('id="detail-split"') && navHtml.includes('id="detail-toggle"'));
+    ok("detail split + toggle", navHtml.includes('id="detail-split"') && navHtml.includes('id="detail-toggle"') && navHtml.includes('id="detail-meta"'));
     ok("detail height/collapse persisted with bounds", appjs.includes("trwc-detail-height") && appjs.includes("trwc-detail-collapsed") && navCss.includes("#detail.collapsed #detail-body{display:none}"));
     // interaction regressions (headless-Chrome verified): bindings must not
     // be nested inside other handlers or overwritten by broader selectors
@@ -199,7 +217,7 @@ server.listen(0, async () => {
        appjs.includes("trwc-left-collapsed") &&
        appjs.indexOf('$("#left-split")') > appjs.indexOf("applyNavCollapsed();"));
     ok("statistics sub-blocks collapsible via delegation",
-       appjs.includes('data-stat="') && appjs.includes("trwc-stat-collapsed") &&
+       appjs.includes('data-stat="') && appjs.includes("trwc-stat-collapsed-v2") &&
        appjs.includes('$("#nav-statistics").addEventListener("click"'));
     // stat leaf rows must not show the sprite 0,0 triangle (looks clickable);
     // folder subtitles keep their +/- t-hit; no bare t-indent anywhere else
@@ -228,12 +246,12 @@ server.listen(0, async () => {
     ok("static assets cache-busted so replaced web files take effect",
        navHtml.includes("app.js?v=") && navHtml.includes("style.css?v="));
     ok("column width drag persisted with bounds + dblclick reset",
-       appjs.includes("trwc-col-widths") && appjs.includes('class="col-resize"') &&
+       appjs.includes("trwc-col-widths-v2") && appjs.includes('class="col-resize"') &&
        appjs.includes("Math.min(800, Math.max(36") && appjs.includes("delete colWidths[th.dataset.key]") &&
        navCss.includes("#torrent-table{table-layout:fixed}") && navCss.includes(".col-resize{position:absolute"));
     ok("context menu old items + close behaviors",
        appjs.includes('id="ctx-menu"')===false && navHtml.includes('id="ctx-menu"') &&
-       ["队列排到最前","复制磁力链接到剪切板","设置用户标签","编辑 Tracker","oncontextmenu"].every(x=>appjs.includes(x)) &&
+       ["队列排到最前","复制磁力链接到剪切板","设置标签","编辑 Tracker","oncontextmenu"].every(x=>appjs.includes(x)) &&
        appjs.includes('e.key === "Escape"'));
     ok("tracker edit uses tracker_list not deprecated",
        appjs.includes("tracker_list: list") && !/tracker_(add|remove|replace)\s*:/.test(appjs));
@@ -244,7 +262,7 @@ server.listen(0, async () => {
        appjs.includes('<b class="bar-text">') &&
        !appjs.includes('</span> \' + text') &&
        navCss.includes(".bar-text{position:absolute;left:calc(100% + 8px)") &&
-       navCss.includes(".bar{width:calc(100% - 66px)"));
+       navCss.includes(".bar{width:calc(100% - 52px)"));
     // fixed 5s auto-refresh like official UI: no picker, manual reload kept
     ok("about button + dialog with source and repo link",
        navHtml.includes('id="btn-about"') && navHtml.includes('id="dlg-about"') &&
@@ -281,12 +299,12 @@ server.listen(0, async () => {
     ok("total speed summed per torrent official", appjs.includes("sumDown += t.rate_download") && !appjs.includes("r.download_speed"));
     ok("complete size column old口径", appjs.includes('label: "已完成"') && appjs.includes("t._complete = Math.max(0"));
     ok("left nav no horizontal clipping", navCss.includes("overflow-x:hidden") && navCss.includes(".nav-item .nm{flex:1;min-width:0"));
-    ok("statistics old-theme labels/duration/zero", appjs.includes('row("已上传：", statSize') && appjs.includes('v === 0 ? "0.00"') && F.duration(541*86400+22*3600+6*60+8) === "541d 22h 6m 8s" && F.duration(3600+55*60+9) === "1h 55m 9s" && F.duration(0) === "");
-    ok("detail toggle double chevron at split right, flips up", navHtml.indexOf('id="detail-toggle"') > navHtml.indexOf('id="detail-split"') && navHtml.indexOf('id="detail-toggle"') < navHtml.indexOf('id="detail-tabs"') && (navHtml.match(/<polyline/g) || []).length >= 2 && navCss.includes("#detail-split{position:relative;height:16px") && navCss.includes("#detail-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:34px;height:16px;flex:none;display:flex;align-items:center;justify-content:center") && navCss.includes("border-radius:999px") && navCss.includes("#detail-toggle.up svg{transform:rotate(180deg)}") && appjs.includes('toggle.classList.toggle("up", c)') && appjs.includes('toggle.addEventListener("pointerdown"'));
-    ok("logo icon leftmost in topbar before add button", navHtml.indexOf('id="logo-icon"') > navHtml.indexOf('id="topbar"') && navHtml.indexOf('id="logo-icon"') < navHtml.indexOf('data-act="add"') && navHtml.includes('src="data:image/png;base64,') && navCss.includes("#logo-icon{width:52px;height:52px"));
-    ok("topbar logo left, title above buttons", navCss.includes("#topbar{display:flex;flex-wrap:wrap;align-items:center") && navCss.includes("#topbar-main{display:contents}") && navHtml.indexOf('id="logo-icon"') < navHtml.indexOf('id="topbar-main"') && navHtml.indexOf('id="title"') > navHtml.indexOf('id="topbar-main"') && navHtml.indexOf('id="toolbar"') > navHtml.indexOf('id="title"') && navHtml.indexOf('data-act="add"') > navHtml.indexOf('id="toolbar"'));
+    ok("statistics preview labels/duration/zero", appjs.includes('"累计上传"') && appjs.includes("statSize(st.uploaded_bytes)") && appjs.includes('v === 0 ? "0.00"') && F.duration(541*86400+22*3600+6*60+8) === "541d 22h 6m 8s" && F.duration(3600+55*60+9) === "1h 55m 9s" && F.duration(0) === "");
+    ok("detail toggle double chevron at split right, flips up", navHtml.indexOf('id="detail-toggle"') > navHtml.indexOf('id="detail-split"') && navHtml.indexOf('id="detail-toggle"') > navHtml.indexOf('id="detail-tabs"') && (navHtml.match(/<polyline/g) || []).length >= 2 && navCss.includes("#detail-split{position:relative;height:10px") && navCss.includes("#detail-toggle{width:34px;height:26px;flex:none;display:flex;align-items:center;justify-content:center") && navCss.includes("border-radius:999px") && navCss.includes("#detail-toggle.up svg{transform:rotate(180deg)}") && appjs.includes('toggle.classList.toggle("up", c)') && appjs.includes('toggle.addEventListener("pointerdown"'));
+    ok("logo icon leftmost in topbar before add button", navHtml.indexOf('id="logo-icon"') > navHtml.indexOf('id="topbar"') && navHtml.indexOf('id="logo-icon"') < navHtml.indexOf('data-act="add"') && navHtml.includes('src="data:image/png;base64,') && navCss.includes("#logo-icon{width:48px;height:48px"));
+    ok("preview topbar single row, toolbar row below", navCss.includes("#topbar{display:flex;align-items:center") && navHtml.indexOf('id="logo-icon"') < navHtml.indexOf('id="title"') && navHtml.indexOf('id="toolbar-row"') > navHtml.indexOf('</header>') && navHtml.indexOf('data-act="add"') < navHtml.indexOf('id="toolbar-row"'));
     ok("peer country flag online lookup cached paced private-skip", appjs.includes("free.freeipapi.com/api/v1/json/") && appjs.includes('GEO_KEY = "trwc-geo"') && appjs.includes("30 * 864e5") && appjs.includes("geoLast + 1100") && appjs.includes("isPrivateIp(ip)") && appjs.includes("data-geo-ip") && appjs.includes("flagEmoji"));
-    ok("peer country own column, address plain IP, widths draggable", appjs.includes('{ key: "country", w: 76, label: "国家"') && appjs.includes('data-peer-key') && appjs.includes("trwc-peer-col-widths") && appjs.includes("bindPeerCols()") && appjs.includes("peer-table") && !appjs.includes('geoLabel(p.address) + "</span>" + esc(p.address)') && navCss.includes("table.peer-table{table-layout:fixed"));
+    ok("peer country own column, address plain IP, widths draggable", appjs.includes('{ key: "country", w: 92, label: "国家"') && appjs.includes('data-peer-key') && appjs.includes("trwc-peer-col-widths-v2") && appjs.includes("bindPeerCols()") && appjs.includes("peer-table") && !appjs.includes('geoLabel(p.address) + "</span>" + esc(p.address)') && navCss.includes("table.peer-table{table-layout:fixed"));
     // tracker replace: old theme only matched announce EXACTLY and wrote
     // via deprecated trackerReplace[index]; new logic is a literal
     // substring replace from separate old/new fields on tracker_list,
@@ -336,7 +354,7 @@ server.listen(0, async () => {
        navHtml.includes('localStorage.getItem("trwc-theme")') &&
        appjs.includes('localStorage.setItem("trwc-theme", t)') &&
        appjs.includes("function toggleTheme()") &&
-       navCss.includes('[data-theme="light"]') && navCss.includes("--bg:#0F1511") &&
+       navCss.includes('[data-theme="light"]') && navCss.includes("--bg:#0D120E") &&
        navCss.includes("--bg:#EEF0EA"));
     ok("transparent gear logo topbar + login, login card redesign",
        navHtml.includes('id="login-logo-img"') &&
