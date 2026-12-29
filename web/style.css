@@ -13,7 +13,6 @@ body{margin:0;color:#000;background:#fff;display:flex;flex-direction:column;heig
 #toolbar button.on{background:#ffe48d}
 #toolbar .sep{width:3px;height:24px;color:#808080;border-left:1px solid #ccc;margin:0 4px}
 #search{margin-left:auto;padding:3px 6px;border:1px solid #95B8E7;min-width:200px}
-.reload-opt{color:#444}
 #main{flex:1;display:flex;min-height:0}
 #left{width:288px;flex:none;overflow-y:auto;overflow-x:hidden;padding:0;background:#fff}
 #left-split{width:7px;touch-action:none;flex:none;cursor:col-resize;background:#E0ECFF;border-left:1px solid #95B8E7;border-right:1px solid #95B8E7}

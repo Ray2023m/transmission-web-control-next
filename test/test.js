@@ -227,6 +227,11 @@ server.listen(0, async () => {
        !appjs.includes('</span> \' + text') &&
        navCss.includes(".bar-text{position:absolute;left:0;top:0;width:100%") &&
        navCss.includes(".bar{width:100%"));
+    // fixed 5s auto-refresh like official UI: no picker, manual reload kept
+    ok("fixed 5s refresh, no interval picker, manual reload kept",
+       !navHtml.includes("reload-interval") && !navHtml.includes("自动刷新") &&
+       navHtml.includes('data-act="reload"') &&
+       appjs.includes("}, 5000);") && !appjs.includes("reload-interval"));
 
     // ---- data display logic vs old theme / official speed ----
     ok("size binary units old theme", F.size(1024) === "1.00 KB" && F.size(1536 * 1024) === "1.50 MB" && F.size(2 * 1024 ** 4) === "2.00 TB");

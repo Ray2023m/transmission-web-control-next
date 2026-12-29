@@ -934,16 +934,15 @@ document.querySelectorAll("#detail-tabs button[data-tab]").forEach(function (b) 
   b.onclick = function () { state.detailTab = b.dataset.tab; state._detailCache = null; renderDetail(); };
 });
 function setTimer() {
+  // Fixed 5s auto-refresh like the official web UI (no interval picker);
   // schedule the next refresh only after the previous one finishes, so a
   // slow refresh cannot queue up behind setInterval and freeze the speeds
   clearTimeout(state.timer);
   if (state.loginVisible) return; // no polling behind the login card
-  var sec = +$("#reload-interval").value;
-  if (sec > 0) state.timer = setTimeout(function () {
+  state.timer = setTimeout(function () {
     refresh().then(setTimer, setTimer);
-  }, sec * 1000);
+  }, 5000);
 }
-$("#reload-interval").onchange = setTimer;
 
 /* ---------- login page (centered card, Basic Auth kept) ----------
    Credentials are kept only as the base64 Authorization value in
