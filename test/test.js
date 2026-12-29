@@ -172,6 +172,7 @@ server.listen(0, async () => {
     const navCss = fs2.readFileSync(path2.join(__dirname, "../web/style.css"), "utf8");
     const appjs = fs2.readFileSync(path2.join(__dirname, "../web/app.js"), "utf8");
     ok("nav head + split handle", navHtml.includes("nav-head") && navHtml.includes('id="left-split"'));
+    ok("statistics expanded by default", appjs.includes("statistics: false") && appjs.includes("trwc-nav-collapsed-v2"));
     ok("statistics group last", navHtml.indexOf('data-group="statistics"') > navHtml.indexOf('data-group="labels"'));
     ok("iconfont + tree sprite embedded", navCss.includes("@font-face") && navCss.includes("data:font/woff;base64") && navCss.includes("data:image/png;base64"));
     ok("selected nav lemon-soft highlight (new design)", navCss.includes(".nav-item.on{background:var(--sel)"));
