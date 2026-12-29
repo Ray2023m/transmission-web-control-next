@@ -7,8 +7,9 @@ Transmission 的浏览器管理界面（Web UI 主题），通信层采用 Trans
 > **AI 驱动开发（AI-driven development）**：本项目由 AI 编写与维护，经人工验收后发布。代码、测试与文档均由 AI 生成，功能与显示口径逐项对照原项目源码与 Transmission 官方规范核实。
 
 ## 界面截图
+居中登录页：
 
-截图使用示例数据。
+![居中登录页](docs/screenshot-login.svg)
 
 黑夜模式主界面：
 
@@ -18,9 +19,6 @@ Transmission 的浏览器管理界面（Web UI 主题），通信层采用 Trans
 
 ![白天模式与系统配置](docs/screenshot-light.svg)
 
-居中登录页：
-
-![居中登录页](docs/screenshot-login.svg)
 
 替换 Tracker 对话框：
 
