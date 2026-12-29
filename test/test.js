@@ -190,6 +190,13 @@ server.listen(0, async () => {
     ok("statistics sub-blocks collapsible via delegation",
        appjs.includes('data-stat="') && appjs.includes("trwc-stat-collapsed") &&
        appjs.includes('$("#nav-statistics").addEventListener("click"'));
+    // stat leaf rows must not show the sprite 0,0 triangle (looks clickable);
+    // folder subtitles keep their +/- t-hit; no bare t-indent anywhere else
+    ok("stat leaf rows no misleading triangle, folder +/- kept",
+       appjs.includes('<span class="t-indent t-blank"></span>') &&
+       !appjs.includes('<span class="t-indent"></span>') &&
+       navCss.includes(".t-indent.t-blank{background-image:none}") &&
+       appjs.includes('<span class="t-hit')); 
     ok("detail tabs exclude toggle button",
        !appjs.includes('querySelectorAll("#detail-tabs button")') &&
        (appjs.match(/querySelectorAll\("#detail-tabs button\[data-tab\]"\)/g) || []).length === 2);
