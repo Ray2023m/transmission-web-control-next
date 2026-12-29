@@ -148,6 +148,8 @@ tr:hover .ck,tr.sel .ck,.ck:checked,#ck-all:checked,#ck-all:hover{opacity:1}
 #detail-body table.peer-table{table-layout:fixed;width:auto;min-width:100%}
 #detail-body table.peer-table th{position:relative}
 #detail-body table.peer-table td{overflow:hidden;text-overflow:ellipsis}
+.geo-cell{white-space:nowrap}
+.flag-rect{width:24px;height:18px;object-fit:cover;border-radius:2px;border:1px solid var(--line);vertical-align:-4px;margin-right:7px}
 .kv{display:grid;grid-template-columns:130px 1fr;gap:8px 16px;max-width:960px}
 .kv dt{color:var(--faint)}.kv dd{margin:0;word-break:break-all}
 

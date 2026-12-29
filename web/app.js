@@ -590,12 +590,19 @@ function isPrivateIp(ip) {
   var a = ip.split(".").map(Number);
   return a.length !== 4 || a[0] === 10 || a[0] === 127 || a[0] === 0 || (a[0] === 172 && a[1] >= 16 && a[1] <= 31) || (a[0] === 192 && a[1] === 168) || (a[0] === 169 && a[1] === 254) || (a[0] === 100 && a[1] >= 64 && a[1] <= 127);
 }
-function flagEmoji(cc) {
-  return /^[A-Z]{2}$/.test(cc) ? cc.replace(/./g, function (ch) { return String.fromCodePoint(127397 + ch.charCodeAt(0)); }) : "";
+/* Rectangular flag image (flagcdn 4:3) + Chinese country name;
+   emoji flags render as plain letters on some platforms. Image
+   load failure hides the img, the name stays. */
+var COUNTRY_ZH = {CN:"中国",HK:"中国香港",MO:"中国澳门",TW:"中国台湾",JP:"日本",KR:"韩国",US:"美国",GB:"英国",DE:"德国",FR:"法国",NL:"荷兰",RU:"俄罗斯",SG:"新加坡",MY:"马来西亚",TH:"泰国",VN:"越南",PH:"菲律宾",ID:"印度尼西亚",IN:"印度",AU:"澳大利亚",CA:"加拿大",ES:"西班牙",IT:"意大利",SE:"瑞典",NO:"挪威",FI:"芬兰",DK:"丹麦",PL:"波兰",CZ:"捷克",AT:"奥地利",CH:"瑞士",BE:"比利时",IE:"爱尔兰",PT:"葡萄牙",GR:"希腊",TR:"土耳其",UA:"乌克兰",BR:"巴西",MX:"墨西哥",AR:"阿根廷",CL:"智利",PE:"秘鲁",CO:"哥伦比亚",ZA:"南非",EG:"埃及",NG:"尼日利亚",KE:"肯尼亚",IL:"以色列",AE:"阿联酋",SA:"沙特阿拉伯",QA:"卡塔尔",KW:"科威特",PK:"巴基斯坦",BD:"孟加拉国",LK:"斯里兰卡",NP:"尼泊尔",MM:"缅甸",KH:"柬埔寨",LA:"老挝",MN:"蒙古",KZ:"哈萨克斯坦",UZ:"乌兹别克斯坦",IR:"伊朗",IQ:"伊拉克",NZ:"新西兰",HU:"匈牙利",RO:"罗马尼亚",BG:"保加利亚",HR:"克罗地亚",RS:"塞尔维亚",SK:"斯洛伐克",SI:"斯洛文尼亚",LT:"立陶宛",LV:"拉脱维亚",EE:"爱沙尼亚",IS:"冰岛",LU:"卢森堡",MT:"马耳他",CY:"塞浦路斯"};
+function countryName(cc) {
+  if (COUNTRY_ZH[cc]) return COUNTRY_ZH[cc];
+  try { var n = new Intl.DisplayNames(["zh-CN"], { type: "region" }).of(cc); if (n && n !== cc) return n; } catch (e) {}
+  return cc;
 }
-function geoLabel(ip) {
+function geoHtml(ip) {
   var cc = geoCountry(ip);
-  return cc ? flagEmoji(cc) + " " + cc : "";
+  if (!cc) return "";
+  return '<span class="geo-cell" title="' + cc + '"><img class="flag-rect" src="https://flagcdn.com/40x30/' + cc.toLowerCase() + '.png" alt="" loading="lazy" onerror="this.style.display=\'none\'">' + countryName(cc) + "</span>";
 }
 function geoPump() {
   if (geoActive >= 3 || !geoQueue.length) return;
@@ -609,7 +616,7 @@ function geoPump() {
     var cc = d && /^[A-Za-z]{2}$/.test(d.countryCode || "") ? d.countryCode.toUpperCase() : "";
     if (cc) {
       var c = geoCache(); c[ip] = { c: cc, ts: Date.now() }; geoSave(c);
-      document.querySelectorAll('[data-geo-ip="' + ip + '"]').forEach(function (el) { el.textContent = geoLabel(ip); });
+      document.querySelectorAll('[data-geo-ip="' + ip + '"]').forEach(function (el) { el.innerHTML = geoHtml(ip); });
       if (state._detailCache && state._detailCache.tab === "peers") state._detailCache.html = $("#detail-body").innerHTML;
     }
   }).catch(function () {}).then(function () { geoActive--; delete geoPending[ip]; geoPump(); });
@@ -618,7 +625,7 @@ function geoPump() {
    online lookup above), address stays a plain IP:port. Column widths
    drag/persist/reset exactly like the main torrent table. */
 var PEER_COLS = [
-  { key: "country", w: 92, label: "国家" },
+  { key: "country", w: 118, label: "国家" },
   { key: "address", w: 330, label: "地址" },
   { key: "client", w: 300, label: "客户端" },
   { key: "down", w: 150, label: "下载", cls: "num" },
@@ -739,7 +746,7 @@ function renderDetail(fetchMore) {
             c.label + '<span class="col-resize" title="拖动调整列宽，双击恢复默认"></span></th>';
         }).join("") + "</tr>" +
         (d.peers || []).map(function (p) {
-          return '<tr><td><span data-geo-ip="' + esc(p.address) + '">' + geoLabel(p.address) + '</span></td><td class="muted-cell">' + esc(p.address) + ":" + p.port + "</td><td>" + esc(p.client_name) +
+          return '<tr><td><span data-geo-ip="' + esc(p.address) + '">' + geoHtml(p.address) + '</span></td><td class="muted-cell">' + esc(p.address) + ":" + p.port + "</td><td>" + esc(p.client_name) +
             '</td><td class=num>' + (p.rate_to_client ? F.speed(p.rate_to_client) : "—") +
             '</td><td class=num>' + (p.rate_to_peer ? F.speed(p.rate_to_peer) : "—") +
             '</td><td class=num>' + Math.round((p.progress || 0) * 100) + "%</td><td>" + esc(p.flag_str) + "</td></tr>";
