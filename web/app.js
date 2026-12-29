@@ -370,7 +370,10 @@ var COLS = [
         : t.status === 0 ? "bar-stop" : (t.status === 1 || t.status === 2) ? "bar-check"
         : (t.status === 5 || t.status === 6) ? "bar-seed" : "bar-download";
       var text = t.status === 2 ? ((t.recheck_progress || 0) * 100).toFixed(2) + "%" : p + "%";
-      return '<span class="bar ' + cls + '" title="' + p + '%"><i style="width:' + p + '%"></i></span> ' + text; } },
+      /* Percent text overlays inside the bar (old .torrent-progress-text);
+         appending it after a width:100% bar overflowed the cell and only
+         stray dots of the clipped text showed. */
+      return '<span class="bar ' + cls + '" title="' + p + '%"><i style="width:' + p + '%"></i><b class="bar-text">' + text + "</b></span>"; } },
   { key: "_remaining", w: 90, label: "剩余时间", cls: "num", fmt: function (t) { return F.remaining(t); } },
   { key: "upload_ratio", w: 70, label: "分享率", cls: "num", fmt: function (t) {
       var r = F.ratioOf(t);

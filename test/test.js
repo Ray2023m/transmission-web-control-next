@@ -219,6 +219,14 @@ server.listen(0, async () => {
        appjs.includes('e.key === "Escape"'));
     ok("tracker edit uses tracker_list not deprecated",
        appjs.includes("tracker_list: list") && !/tracker_(add|remove|replace)\s*:/.test(appjs));
+    // percent text must overlay inside the width:100% bar (old
+    // .torrent-progress-text); appended after it, the cell clipped it
+    // to stray dots
+    ok("progress percent inside bar, no clipped residual dots",
+       appjs.includes('<b class="bar-text">') &&
+       !appjs.includes('</span> \' + text') &&
+       navCss.includes(".bar-text{position:absolute;left:0;top:0;width:100%") &&
+       navCss.includes(".bar{width:100%"));
 
     // ---- data display logic vs old theme / official speed ----
     ok("size binary units old theme", F.size(1024) === "1.00 KB" && F.size(1536 * 1024) === "1.50 MB" && F.size(2 * 1024 ** 4) === "2.00 TB");
