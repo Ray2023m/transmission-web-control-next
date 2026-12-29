@@ -22,6 +22,9 @@ body{margin:0;color:#000;background:#fff;display:flex;flex-direction:column;heig
 .nav-item{padding:2px 6px;cursor:pointer;display:flex;justify-content:space-between;gap:6px;line-height:18px}
 .nav-item:hover{background:#eaf2ff}.nav-item.on{background:#ffe48d}
 .nav-item .cnt{color:#666;flex:none}.nav-item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree-arrow{display:inline-block;width:0;height:0;margin-right:5px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid #0E2D5F;vertical-align:2px;cursor:pointer}
+.tree-arrow.collapsed{border-top:4px solid transparent;border-bottom:4px solid transparent;border-left:5px solid #0E2D5F;border-right:0;vertical-align:1px}
+.tree-spacer{display:inline-block;width:13px}
 #content{flex:1;display:flex;flex-direction:column;min-width:0}
 #list-wrap{flex:1;overflow:auto}
 table{border-collapse:collapse;width:100%}

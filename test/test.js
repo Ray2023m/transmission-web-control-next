@@ -20,6 +20,26 @@ server.listen(0, async () => {
     ok("size 0 -> 0 B", F.size(0) === "0 B");
     ok("time 0 -> -", F.time(0) === "-");
 
+    // folder tree, old theme口径: path segments as tree nodes, ancestor
+    // counts include descendants (collection subdirs under one folder)
+    const base = "/media/downloads/FRDS/DouBanCollection";
+    const tree = F.folderTree([
+      base + "/终结者合集", base + "/终结者合集/", base + "/X战警合集",
+      base, "/media/downloads/保种"
+    ]);
+    const media = tree.children.media, downloads = media.children.downloads;
+    const frds = downloads.children.FRDS, coll = frds.children.DouBanCollection;
+    ok("folder tree media count includes all", media.count === 5);
+    ok("folder tree downloads count", downloads.count === 5);
+    ok("folder tree FRDS count", frds.count === 4);
+    ok("folder tree collection is one group", coll.count === 4 && coll.path === base);
+    ok("folder tree subdir counts", coll.children["终结者合集"].count === 2 &&
+       coll.children["X战警合集"].count === 1);
+    ok("folderMatch subtree", F.folderMatch(base + "/终结者合集", base) === true);
+    ok("folderMatch exact + trailing slash", F.folderMatch(base + "/", base) === true);
+    ok("folderMatch sibling excluded", F.folderMatch(base + "/X战警合集", base + "/终结者合集") === false);
+    ok("folderMatch prefix-name excluded", F.folderMatch(base + "2/movie", base) === false);
+
     // session_get (409 CSRF handshake handled inside rpc.js)
     const s = await rpc("session_get", {});
     ok("session_get version", s.version.startsWith("4.1.5"));

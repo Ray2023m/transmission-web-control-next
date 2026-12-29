@@ -43,5 +43,33 @@
         m = Math.floor(sec % 3600 / 60), s = Math.floor(sec % 60);
     return d + "d " + h + "h " + m + "m " + s + "s";
   }
-  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration };
+  /* Old theme folders grouping (transmission.torrents.js splitid +
+     system.js appendFolder): downloadDir is split into path segments and
+     built into a tree; every ancestor node counts all torrents below it.
+     Selecting a node includes subfolders (hideSubfolders defaults false). */
+  function normalizeDir(p) {
+    return String(p || "").replace(/\\/g, "/").replace(/\/+$/, "");
+  }
+  function folderTree(dirs) {
+    var root = { name: "", path: "", count: 0, children: {} };
+    (dirs || []).forEach(function (dir) {
+      var clean = normalizeDir(dir);
+      if (!clean) return;
+      var prefix = clean.charAt(0) === "/" ? "/" : "";
+      var parts = clean.split("/").filter(Boolean);
+      var node = root;
+      parts.forEach(function (part, i) {
+        var path = prefix + parts.slice(0, i + 1).join("/");
+        if (!node.children[part]) node.children[part] = { name: part, path: path, count: 0, children: {} };
+        node = node.children[part];
+        node.count++;
+      });
+    });
+    return root;
+  }
+  function folderMatch(downloadDir, folder) {
+    var d = normalizeDir(downloadDir), f = normalizeDir(folder);
+    return !!f && (d === f || d.indexOf(f + "/") === 0);
+  }
+  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch };
 })(typeof window !== "undefined" ? window : globalThis);

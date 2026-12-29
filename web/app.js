@@ -95,7 +95,7 @@ function all() { return Object.keys(state.torrents).map(function (k) { return st
 function matchFilter(t) {
   var f = state.filter;
   if (state.search && t.name.toLowerCase().indexOf(state.search) < 0) return false;
-  if (f.type === "folder") return t.download_dir === f.value;
+  if (f.type === "folder") return F.folderMatch(t.download_dir, f.value); // old theme: node includes subfolders
   if (f.type === "tracker") return trackerHost(t) === f.value;
   if (f.type === "label") return (t.labels || []).indexOf(f.value) >= 0;
   switch (f.value) {
@@ -115,16 +115,30 @@ function navItem(type, value, label, count, title) {
   return '<div class="nav-item' + on + '" data-type="' + type + '" data-value="' + esc(value) +
     '"><span class="nm" title="' + esc(title || label) + '">' + esc(label) + '</span><span class="cnt">(' + count + ")</span></div>";
 }
-function folderLabels(paths) {
-  var seg = function (p, n) {
-    var parts = String(p || "").replace(/\/+$/, "").split("/").filter(Boolean);
-    return parts.slice(-n).join("/") || "/";
-  };
-  var seen = {};
-  paths.forEach(function (p) { var s = seg(p, 1); seen[s] = (seen[s] || 0) + 1; });
-  var out = {};
-  paths.forEach(function (p) { out[p] = seen[seg(p, 1)] > 1 ? seg(p, 2) : seg(p, 1); });
-  return out;
+/* Download-directory tree, old theme口径: one node per path segment,
+   ancestor counts include all descendants; selecting a node filters its
+   whole subtree. Expansion persisted; single-child chains auto-expand so
+   /media/downloads/... does not need clicking through every level. */
+var folderExpanded = {};
+try { folderExpanded = JSON.parse(localStorage.getItem("trwc-folder-expanded") || "{}"); } catch (e) {}
+function isFolderExpanded(node) {
+  if (typeof folderExpanded[node.path] === "boolean") return folderExpanded[node.path];
+  return Object.keys(node.children).length === 1;
+}
+function renderFolderNodes(children, depth) {
+  return Object.keys(children).sort(function (a, b) { return a.localeCompare(b); }).map(function (k) {
+    var node = children[k];
+    var hasKids = Object.keys(node.children).length > 0;
+    var open = hasKids && isFolderExpanded(node);
+    var on = state.filter.type === "folder" && state.filter.value === node.path ? " on" : "";
+    var arrow = hasKids
+      ? '<span class="tree-arrow' + (open ? "" : " collapsed") + '" data-path="' + esc(node.path) + '"></span>'
+      : '<span class="tree-spacer"></span>';
+    return '<div class="nav-item' + on + '" data-type="folder" data-value="' + esc(node.path) +
+      '" style="padding-left:' + (6 + depth * 14) + 'px"><span class="nm" title="' + esc(node.path) + '">' +
+      arrow + esc(node.name) + '</span><span class="cnt">(' + node.count + ")</span></div>" +
+      (open ? renderFolderNodes(node.children, depth + 1) : "");
+  }).join("");
 }
 /* Collapsible nav groups, defaults follow original theme tree:
    folders/servers state:"closed", labels open; state persisted like lastUIStatus. */
@@ -154,7 +168,7 @@ document.querySelectorAll(".nav-title[data-group]").forEach(function (title) {
 applyNavCollapsed();
 function renderNav(list) {
   var c = { all: list.length, downloading: 0, seeding: 0, paused: 0, checking: 0, active: 0, error: 0, warning: 0 };
-  var folders = {}, trackers = {}, labels = {};
+  var folderDirs = [], trackers = {}, labels = {};
   list.forEach(function (t) {
     if (t.status === 3 || t.status === 4) c.downloading++;
     if (t.status === 5 || t.status === 6) c.seeding++;
@@ -162,7 +176,7 @@ function renderNav(list) {
     if (t.status === 1 || t.status === 2) c.checking++;
     if ((t.rate_download || 0) > 0 || (t.rate_upload || 0) > 0) c.active++;
     if (t.error > 0) c.error++; else if (errText(t)) c.warning++;
-    folders[t.download_dir] = (folders[t.download_dir] || 0) + 1;
+    if (t.download_dir) folderDirs.push(t.download_dir);
     var h = trackerHost(t); if (h) trackers[h] = (trackers[h] || 0) + 1;
     (t.labels || []).forEach(function (l) { labels[l] = (labels[l] || 0) + 1; });
   });
@@ -174,14 +188,21 @@ function renderNav(list) {
   function group(el, obj, type) {
     $(el).innerHTML = Object.keys(obj).sort().map(function (k) { return navItem(type, k, k, obj[k]); }).join("") || '<div class="nav-item"><span class="nm">-</span></div>';
   }
-  var fl = folderLabels(Object.keys(folders));
-  $("#nav-folders").innerHTML = Object.keys(folders).sort().map(function (k) {
-    return navItem("folder", k, fl[k], folders[k], k);
-  }).join("") || '<div class="nav-item"><span class="nm">-</span></div>';
+  $("#nav-folders").innerHTML = renderFolderNodes(F.folderTree(folderDirs).children, 0) ||
+    '<div class="nav-item"><span class="nm">-</span></div>';
   group("#nav-trackers", trackers, "tracker");
   group("#nav-labels", labels, "label");
   document.querySelectorAll(".nav-item[data-type]").forEach(function (el) {
-    el.onclick = function () { state.filter = { type: el.dataset.type, value: el.dataset.value }; state.page = 1; render(); };
+    el.onclick = function (e) {
+      if (e.target.classList.contains("tree-arrow")) {
+        var path = e.target.dataset.path;
+        folderExpanded[path] = e.target.classList.contains("collapsed");
+        try { localStorage.setItem("trwc-folder-expanded", JSON.stringify(folderExpanded)); } catch (err) {}
+        render();
+        return;
+      }
+      state.filter = { type: el.dataset.type, value: el.dataset.value }; state.page = 1; render();
+    };
   });
 }
 
