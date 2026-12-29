@@ -249,6 +249,7 @@ server.listen(0, async () => {
        navHtml.includes('id="btn-about"') && navHtml.includes('id="dlg-about"') &&
        navHtml.includes("ronggang/transmission-web-control") && navHtml.includes("MIT") &&
        navHtml.includes("https://github.com/Ray2023m/transmission-web-control-next") &&
+       navHtml.includes("1.1.0") &&
        appjs.includes('openDlg("#dlg-about")'));
     ok("fixed 5s refresh, no interval picker, manual reload kept",
        !navHtml.includes("reload-interval") && !navHtml.includes("自动刷新") &&
