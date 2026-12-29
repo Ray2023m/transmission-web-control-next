@@ -281,6 +281,7 @@ server.listen(0, async () => {
     ok("left nav no horizontal clipping", navCss.includes("overflow-x:hidden") && navCss.includes(".nav-item .nm{flex:1;min-width:0"));
     ok("statistics old-theme labels/duration/zero", appjs.includes('row("已上传：", statSize') && appjs.includes('v === 0 ? "0.00"') && F.duration(541*86400+22*3600+6*60+8) === "541d 22h 6m 8s" && F.duration(3600+55*60+9) === "1h 55m 9s" && F.duration(0) === "");
     ok("detail toggle double chevron at split right, flips up", navHtml.indexOf('id="detail-toggle"') > navHtml.indexOf('id="detail-split"') && navHtml.indexOf('id="detail-toggle"') < navHtml.indexOf('id="detail-tabs"') && (navHtml.match(/<polyline/g) || []).length >= 2 && navCss.includes("#detail-toggle{position:absolute;right:6px") && navCss.includes("background:transparent") && navCss.includes("#detail-toggle.up svg{transform:rotate(180deg)}") && appjs.includes('toggle.classList.toggle("up", c)') && appjs.includes('toggle.addEventListener("pointerdown"'));
+    ok("logo icon leftmost in topbar before add button", navHtml.indexOf('id="logo-icon"') > navHtml.indexOf('id="topbar"') && navHtml.indexOf('id="logo-icon"') < navHtml.indexOf('data-act="add"') && navHtml.includes('src="data:image/png;base64,') && navCss.includes("#logo-icon{width:32px;height:32px"));
     console.log("\n--- sample wire requests ---");
     requests.slice(0, 4).forEach(r => console.log(JSON.stringify(r)));
     console.log(`\nALL ${pass} TESTS PASS`);
