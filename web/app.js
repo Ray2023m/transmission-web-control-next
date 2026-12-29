@@ -590,7 +590,8 @@ function isPrivateIp(ip) {
   var a = ip.split(".").map(Number);
   return a.length !== 4 || a[0] === 10 || a[0] === 127 || a[0] === 0 || (a[0] === 172 && a[1] >= 16 && a[1] <= 31) || (a[0] === 192 && a[1] === 168) || (a[0] === 169 && a[1] === 254) || (a[0] === 100 && a[1] >= 64 && a[1] <= 127);
 }
-/* Rectangular flag image (flagcdn 4:3) + Chinese country name;
+/* Flat rectangular flag image (lipis flag-icons 4:3 SVG, no waving
+   shading like flagcdn fixed-size PNGs) + Chinese country name;
    emoji flags render as plain letters on some platforms. Image
    load failure hides the img, the name stays. */
 var COUNTRY_ZH = {CN:"中国",HK:"中国香港",MO:"中国澳门",TW:"中国台湾",JP:"日本",KR:"韩国",US:"美国",GB:"英国",DE:"德国",FR:"法国",NL:"荷兰",RU:"俄罗斯",SG:"新加坡",MY:"马来西亚",TH:"泰国",VN:"越南",PH:"菲律宾",ID:"印度尼西亚",IN:"印度",AU:"澳大利亚",CA:"加拿大",ES:"西班牙",IT:"意大利",SE:"瑞典",NO:"挪威",FI:"芬兰",DK:"丹麦",PL:"波兰",CZ:"捷克",AT:"奥地利",CH:"瑞士",BE:"比利时",IE:"爱尔兰",PT:"葡萄牙",GR:"希腊",TR:"土耳其",UA:"乌克兰",BR:"巴西",MX:"墨西哥",AR:"阿根廷",CL:"智利",PE:"秘鲁",CO:"哥伦比亚",ZA:"南非",EG:"埃及",NG:"尼日利亚",KE:"肯尼亚",IL:"以色列",AE:"阿联酋",SA:"沙特阿拉伯",QA:"卡塔尔",KW:"科威特",PK:"巴基斯坦",BD:"孟加拉国",LK:"斯里兰卡",NP:"尼泊尔",MM:"缅甸",KH:"柬埔寨",LA:"老挝",MN:"蒙古",KZ:"哈萨克斯坦",UZ:"乌兹别克斯坦",IR:"伊朗",IQ:"伊拉克",NZ:"新西兰",HU:"匈牙利",RO:"罗马尼亚",BG:"保加利亚",HR:"克罗地亚",RS:"塞尔维亚",SK:"斯洛伐克",SI:"斯洛文尼亚",LT:"立陶宛",LV:"拉脱维亚",EE:"爱沙尼亚",IS:"冰岛",LU:"卢森堡",MT:"马耳他",CY:"塞浦路斯"};
@@ -602,7 +603,7 @@ function countryName(cc) {
 function geoHtml(ip) {
   var cc = geoCountry(ip);
   if (!cc) return "";
-  return '<span class="geo-cell" title="' + cc + '"><img class="flag-rect" src="https://flagcdn.com/40x30/' + cc.toLowerCase() + '.png" alt="" loading="lazy" onerror="this.style.display=\'none\'">' + countryName(cc) + "</span>";
+  return '<span class="geo-cell" title="' + cc + '"><img class="flag-rect" src="https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/flags/4x3/' + cc.toLowerCase() + '.svg" alt="" loading="lazy" onerror="this.style.display=\'none\'">' + countryName(cc) + "</span>";
 }
 function geoPump() {
   if (geoActive >= 3 || !geoQueue.length) return;
