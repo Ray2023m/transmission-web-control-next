@@ -90,10 +90,21 @@ function matchFilter(t) {
   }
   return true;
 }
-function navItem(type, value, label, count) {
+function navItem(type, value, label, count, title) {
   var on = state.filter.type === type && state.filter.value === value ? " on" : "";
   return '<div class="nav-item' + on + '" data-type="' + type + '" data-value="' + esc(value) +
-    '"><span class="nm" title="' + esc(label) + '">' + esc(label) + '</span><span class="cnt">(' + count + ")</span></div>";
+    '"><span class="nm" title="' + esc(title || label) + '">' + esc(label) + '</span><span class="cnt">(' + count + ")</span></div>";
+}
+function folderLabels(paths) {
+  var seg = function (p, n) {
+    var parts = String(p || "").replace(/\/+$/, "").split("/").filter(Boolean);
+    return parts.slice(-n).join("/") || "/";
+  };
+  var seen = {};
+  paths.forEach(function (p) { var s = seg(p, 1); seen[s] = (seen[s] || 0) + 1; });
+  var out = {};
+  paths.forEach(function (p) { out[p] = seen[seg(p, 1)] > 1 ? seg(p, 2) : seg(p, 1); });
+  return out;
 }
 function renderNav(list) {
   var c = { all: list.length, downloading: 0, seeding: 0, paused: 0, checking: 0, active: 0, error: 0, warning: 0 };
@@ -117,7 +128,10 @@ function renderNav(list) {
   function group(el, obj, type) {
     $(el).innerHTML = Object.keys(obj).sort().map(function (k) { return navItem(type, k, k, obj[k]); }).join("") || '<div class="nav-item"><span class="nm">-</span></div>';
   }
-  group("#nav-folders", folders, "folder");
+  var fl = folderLabels(Object.keys(folders));
+  $("#nav-folders").innerHTML = Object.keys(folders).sort().map(function (k) {
+    return navItem("folder", k, fl[k], folders[k], k);
+  }).join("") || '<div class="nav-item"><span class="nm">-</span></div>';
   group("#nav-trackers", trackers, "tracker");
   group("#nav-labels", labels, "label");
   document.querySelectorAll(".nav-item[data-type]").forEach(function (el) {
