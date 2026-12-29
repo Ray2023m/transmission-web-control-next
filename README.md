@@ -22,11 +22,8 @@ Transmission 浏览器管理界面（Web UI 主题），采用 Transmission 新 
 - 保留 MIT 许可证及原作者版权声明（见 [LICENSE](LICENSE)）。
 - RPC 协议依据 Transmission 官方规范：
   <https://github.com/transmission/transmission/blob/main/docs/rpc-spec.md>
-- 速度显示口径依据 Transmission 官方 Web UI 源码
-  （`web/src/formatter.js`、`web/src/transmission.js`）。
 
 ## 功能
-
 - **新协议通信**：JSON-RPC 2.0 + snake_case，每字段对照官方 rpc-spec；
   409 CSRF 握手、增量刷新（`recently_active`）精简字段。
 - **居中登录页**：保留 Transmission Basic Auth，前端居中卡片登录，
@@ -43,13 +40,6 @@ Transmission 浏览器管理界面（Web UI 主题），采用 Transmission 新 
   多选时作用于选中集。
 - **Tracker 增删改**：详情服务器页签与右键入口，保存走新规范
   `tracker_list`（`tracker_add` 等已弃用）。
-- **详情区**：常规/文件/用户/服务器四页签，文件 wanted 勾选，
-  拖拽调高、折叠隐藏。
-- **左栏拖宽**、次要操作收进「更多」菜单默认隐藏、关于对话框。
-- **固定 5 秒自动刷新**（照官方 Web UI），速度逐种求和、
-  单位 kB/s / MB/s、0 速度显示 `0 kB/s`。
-
-已知取舍：中文界面、无主题切换、无插件、无移动端专用页。
 
 ## 安装
 
