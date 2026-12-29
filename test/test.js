@@ -206,7 +206,14 @@ server.listen(0, async () => {
        appjs.includes('<span class="t-indent t-blank"></span>') &&
        !appjs.includes('<span class="t-indent"></span>') &&
        navCss.includes(".t-indent.t-blank{background-image:none}") &&
-       appjs.includes('<span class="t-hit')); 
+       appjs.includes('<span class="t-hit'));
+    // 数据统计 is the last nav group: no root-level t-line tail below it,
+    // while the join/joinbottom lines inside the group stay
+    ok("statistics last group no leftmost tree-line tail", (() => {
+       const seg = appjs.slice(appjs.indexOf("function renderStatistics"),
+         appjs.indexOf('$("#nav-statistics").addEventListener'));
+       return !seg.includes("t-line") && seg.includes("t-joinbottom") && seg.includes("t-join");
+    })());
     ok("detail tabs exclude toggle button",
        !appjs.includes('querySelectorAll("#detail-tabs button")') &&
        (appjs.match(/querySelectorAll\("#detail-tabs button\[data-tab\]"\)/g) || []).length === 2);

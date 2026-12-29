@@ -118,13 +118,15 @@ function renderStatistics(r) {
     function row(label, value, last) {
       /* Leaf row: middle indent must be blank (t-blank). A bare t-indent
          shows sprite cell 0,0, a right-pointing triangle that looks
-         clickable even though stat rows do not expand. */
-      return '<div class="nav-item stat"><span class="t-indent t-line"></span><span class="t-indent t-blank"></span>' +
+         clickable even though stat rows do not expand. The leftmost
+         indent is blank too: 数据统计 is the last nav group, so no
+         root-level tree line continues below it. */
+      return '<div class="nav-item stat"><span class="t-indent t-blank"></span><span class="t-indent t-blank"></span>' +
         '<span class="t-indent ' + (last ? "t-joinbottom" : "t-join") + '"></span>' +
         '<i class="iconfont tr-icon-empty"></i><span class="nm">' + label + " " + value + "</span></div>";
     }
     return '<div class="nav-subtitle" data-stat="' + key + '" title="点击折叠/展开">' +
-      '<span class="t-indent t-line"></span><span class="t-hit' + (collapsed ? "" : " open") + ' last"></span>' +
+      '<span class="t-indent t-blank"></span><span class="t-hit' + (collapsed ? "" : " open") + ' last"></span>' +
       '<i class="iconfont tr-icon-folder"></i>' + title + "</div>" +
       '<div class="stat-rows" data-stat-rows="' + key + '"' + (collapsed ? ' style="display:none"' : "") + ">" +
       row("已上传：", statSize(st.uploaded_bytes)) +
