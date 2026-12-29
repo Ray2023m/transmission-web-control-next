@@ -16,10 +16,15 @@ var FIELDS = ["id","name","status","hash_string","total_size","percent_done","ad
   "creator","date_created","comment"];
 var state = { torrents: {}, loaded: false, filter: { type: "status", value: "all" },
   search: "", sortKey: "added_date", sortAsc: false, page: 1, pageSize: 100,
-  selected: {}, detailId: null, detailTab: "general", session: {}, timer: null };
+  selected: {}, detailId: null, detailTab: "general", session: {}, timer: null,
+  loginVisible: false, loginAttempt: false, hadCredentials: false };
 
 function toast(msg) { var t = $("#toast"); t.textContent = msg; t.className = "show";
   setTimeout(function () { t.className = ""; }, 3200); }
+function toastErr(prefix, e) { // 401 is handled by the login card, no toast on top
+  if (e && e.unauthorized) return;
+  toast(prefix + (e && e.message ? e.message : e));
+}
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
   return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]; }); }
 function errText(t) { // dedupe tracker warnings vs error_string (adaptation requirement)
@@ -58,18 +63,22 @@ function loadTorrents() {
     state.loaded = true;
     render();
     if (hasNew) { state.loaded = false; return loadTorrents(); }
-  }).catch(function (e) { toast("加载种子失败: " + e.message); });
+  }).catch(function (e) { toastErr("加载种子失败: ", e); });
 }
-function loadSession() {
+function applySession(r) {
+  state.session = r;
+  $("#st-version").textContent = "Transmission " + (r.version || "") +
+    " · RPC " + (r.rpc_version_semver || r.rpc_version || "");
+  $("#btn-alt").classList.toggle("on", !!r.alt_speed_enabled);
+  if (r.download_dir) rpc("free_space", { path: r.download_dir }).then(function (fs) {
+    $("#st-free").textContent = "可用空间 " + F.size(fs.size_bytes);
+  }).catch(function () {});
+}
+function loadSession() { // resolves true on success, false on failure (incl. 401)
   return rpc("session_get", {}).then(function (r) {
-    state.session = r;
-    $("#st-version").textContent = "Transmission " + (r.version || "") +
-      " · RPC " + (r.rpc_version_semver || r.rpc_version || "");
-    $("#btn-alt").classList.toggle("on", !!r.alt_speed_enabled);
-    if (r.download_dir) return rpc("free_space", { path: r.download_dir }).then(function (fs) {
-      $("#st-free").textContent = "可用空间 " + F.size(fs.size_bytes);
-    }).catch(function () {});
-  }).catch(function (e) { toast("读取配置失败: " + e.message); });
+    applySession(r);
+    return true;
+  }).catch(function (e) { toastErr("读取配置失败: ", e); return false; });
 }
 function loadStats() {
   return rpc("session_stats", {}).then(function (r) {
@@ -373,7 +382,7 @@ function bindDetail() {
       var params = { ids: [state.detailId] };
       params[ck.checked ? "files_wanted" : "files_unwanted"] = [+ck.dataset.i]; // §3.2
       rpc("torrent_set", params).then(function () { toast("已更新文件选择"); })
-        .catch(function (e) { toast("更新失败: " + e.message); ck.checked = !ck.checked; });
+        .catch(function (e) { toastErr("更新失败: ", e); ck.checked = !ck.checked; });
     };
   });
 }
@@ -382,7 +391,7 @@ function bindDetail() {
 function act(method, ids) {
   if (!ids.length) { toast("请先选择种子"); return Promise.resolve(); }
   return rpc(method, { ids: ids }).then(refresh)
-    .catch(function (e) { toast("操作失败: " + e.message); });
+    .catch(function (e) { toastErr("操作失败: ", e); });
 }
 function openDlg(id) { var d = $(id); if (!d.open) d.showModal(); return d; }
 
@@ -393,12 +402,12 @@ document.querySelectorAll("#toolbar button[data-act]").forEach(function (btn) {
     else if (a === "stop") act("torrent_stop", ids);
     else if (a === "verify") act("torrent_verify", ids);
     else if (a === "reannounce") act("torrent_reannounce", ids);
-    else if (a === "start-all") rpc("torrent_start", {}).then(refresh).catch(function (e) { toast(e.message); });
-    else if (a === "stop-all") rpc("torrent_stop", {}).then(refresh).catch(function (e) { toast(e.message); });
+    else if (a === "start-all") rpc("torrent_start", {}).then(refresh).catch(function (e) { toastErr("", e); });
+    else if (a === "stop-all") rpc("torrent_stop", {}).then(refresh).catch(function (e) { toastErr("", e); });
     else if (a === "reload") { state.loaded = false; refresh(); loadSession(); }
     else if (a === "alt-speed") {
       rpc("session_set", { alt_speed_enabled: !state.session.alt_speed_enabled })
-        .then(loadSession).catch(function (e) { toast(e.message); });
+        .then(loadSession).catch(function (e) { toastErr("", e); });
     }
     else if (a === "add") { $("#add-dir").value = state.session.download_dir || ""; openDlg("#dlg-add"); }
     else if (a === "remove") {
@@ -443,25 +452,25 @@ $("#add-ok").onclick = function () {
     var dup = rs.filter(function (r) { return r.torrent_duplicate; }).length;
     toast("添加完成" + (dup ? "（" + dup + " 个重复）" : ""));
     state.loaded = false; refresh();
-  }).catch(function (e) { toast("添加失败: " + e.message); });
+  }).catch(function (e) { toastErr("添加失败: ", e); });
 };
 $("#remove-ok").onclick = function () {
   rpc("torrent_remove", { ids: selectedIds(), delete_local_data: $("#remove-data").checked }) // §3.5
     .then(function () { state.selected = {}; state.loaded = false; refresh(); })
-    .catch(function (e) { toast("删除失败: " + e.message); });
+    .catch(function (e) { toastErr("删除失败: ", e); });
 };
 $("#rename-ok").onclick = function () {
   var id = state._renameId;
   rpc("torrent_rename_path", { ids: [id], path: state.torrents[id].name, name: $("#rename-name").value.trim() }) // §3.7
     .then(function () { state.loaded = false; refresh(); })
-    .catch(function (e) { toast("重命名失败: " + e.message); });
+    .catch(function (e) { toastErr("重命名失败: ", e); });
 };
 $("#loc-ok").onclick = function () {
   var dir = $("#loc-dir").value.trim();
   if (!dir) return toast("目录不能为空");
   rpc("torrent_set_location", { ids: selectedIds(), location: dir, move: $("#loc-move").checked }) // §3.6
     .then(function () { state.loaded = false; refresh(); })
-    .catch(function (e) { toast("更改目录失败: " + e.message); });
+    .catch(function (e) { toastErr("更改目录失败: ", e); });
 };
 
 /* ---------- config dialog (§4.1 fields, snake_case) ---------- */
@@ -500,7 +509,7 @@ function openConfig() {
         return '<div class="cfg-row"><label>' + f[1] + "</label>" + input + "</div>";
       }).join("");
     openDlg("#dlg-config");
-  }).catch(function (e) { toast("读取配置失败: " + e.message); });
+  }).catch(function (e) { toastErr("读取配置失败: ", e); });
 }
 $("#cfg-ok").onclick = function () {
   var params = {}, s = state.session;
@@ -516,16 +525,16 @@ $("#cfg-ok").onclick = function () {
   });
   if (!Object.keys(params).length) { toast("没有改动"); return; }
   rpc("session_set", params).then(function () { toast("配置已保存"); loadSession(); })
-    .catch(function (e) { toast("保存失败: " + e.message); });
+    .catch(function (e) { toastErr("保存失败: ", e); });
 };
 $("#cfg-port-test").onclick = function () {
   toast("正在测试端口…");
   rpc("port_test", {}).then(function (r) { toast(r.port_is_open ? "端口开放" : "端口未开放"); })
-    .catch(function (e) { toast("端口测试失败: " + e.message); });
+    .catch(function (e) { toastErr("端口测试失败: ", e); });
 };
 $("#cfg-blocklist").onclick = function () {
   rpc("blocklist_update", {}).then(function (r) { toast("黑名单已更新，共 " + r.blocklist_size + " 条"); })
-    .catch(function (e) { toast("黑名单更新失败: " + e.message); });
+    .catch(function (e) { toastErr("黑名单更新失败: ", e); });
 };
 
 /* ---------- misc wiring ---------- */
@@ -540,10 +549,74 @@ function setTimer() {
   // schedule the next refresh only after the previous one finishes, so a
   // slow refresh cannot queue up behind setInterval and freeze the speeds
   clearTimeout(state.timer);
+  if (state.loginVisible) return; // no polling behind the login card
   var sec = +$("#reload-interval").value;
   if (sec > 0) state.timer = setTimeout(function () {
     refresh().then(setTimer, setTimer);
   }, sec * 1000);
 }
 $("#reload-interval").onchange = setTimer;
-loadSession().then(refresh).then(setTimer);
+
+/* ---------- login page (centered card, Basic Auth kept) ----------
+   Credentials are kept only as the base64 Authorization value in
+   sessionStorage (encoding, not encryption; cleared when the tab
+   closes). Plaintext username/password are never stored or logged.
+   Instances without auth answer the first probe directly and the card
+   never shows. */
+var appStarted = false;
+function showLogin(msg) {
+  clearTimeout(state.timer);
+  var overlay = $("#login-overlay"), err = $("#login-error");
+  if (msg) { err.textContent = msg; err.hidden = false; }
+  else err.hidden = true;
+  if (state.loginVisible) return; // already up: do not steal focus while typing
+  state.loginVisible = true;
+  overlay.hidden = false;
+  var user = $("#login-user");
+  (user.value ? $("#login-pass") : user).focus();
+}
+function hideLogin() {
+  state.loginVisible = false;
+  $("#login-overlay").hidden = true;
+  $("#login-error").hidden = true;
+}
+function startApp() {
+  hideLogin();
+  state.loaded = false;
+  refresh().then(setTimer, setTimer);
+  appStarted = true;
+}
+TrRpc.onUnauthorized(function () {
+  // rpc.js has already cleared the stored credentials
+  if (state.loginAttempt) return; // submit handler shows the error
+  showLogin(appStarted || state.hadCredentials ? "登录已失效，请重新登录" : "");
+});
+$("#login-card").onsubmit = function (ev) {
+  ev.preventDefault(); // also covers Enter-key submit
+  if (state.loginAttempt) return;
+  var user = $("#login-user").value.trim();
+  var pass = $("#login-pass").value;
+  if (!user) { showLogin("请输入账号"); $("#login-user").focus(); return; }
+  state.loginAttempt = true;
+  var btn = $("#login-btn");
+  btn.disabled = true; btn.textContent = "登录中…";
+  TrRpc.setCredentials(user, pass);
+  $("#login-pass").value = ""; // drop the plaintext from the DOM at once
+  function done() { state.loginAttempt = false; btn.disabled = false; btn.textContent = "登录"; }
+  rpc("session_get", {}).then(function (r) {
+    done();
+    state.hadCredentials = true;
+    applySession(r);
+    startApp();
+  }, function (e) {
+    done();
+    showLogin(e && e.unauthorized ? "账号或密码错误，请重试" : "连接失败：" + (e && e.message ? e.message : e));
+    $("#login-pass").focus();
+  });
+};
+/* Boot: probe once. No-auth instance -> straight in; 401 -> login card
+   (via onUnauthorized); other failures -> toast + normal refresh loop. */
+state.hadCredentials = TrRpc.hasCredentials();
+loadSession().then(function (ok) {
+  if (ok || !state.loginVisible) startApp();
+});

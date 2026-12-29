@@ -4,6 +4,14 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const requests = [];
+const authHeaders = []; // Authorization header of every RPC request
+let expectedAuth = null; // null = instance without auth
+let validSessionId = "mock-session-id";
+function setAuth(username, password) {
+  expectedAuth = username == null ? null
+    : "Basic " + Buffer.from(username + ":" + password).toString("base64");
+}
+function expireSession() { validSessionId = "mock-session-id-" + Date.now(); }
 const torrents = [
   { id: 1, name: "Ubuntu ISO", status: 6, hash_string: "aaa", total_size: 4e9, percent_done: 1,
     added_date: 1700000000, tracker_stats: [{ host: "tracker.example.com", announce: "https://tracker.example.com/announce",
@@ -62,8 +70,13 @@ const server = http.createServer((req, res) => {
     let body = "";
     req.on("data", c => body += c);
     req.on("end", () => {
-      if (!req.headers["x-transmission-session-id"]) {
-        res.writeHead(409, { "X-Transmission-Session-Id": "mock-session-id" }); return res.end();
+      authHeaders.push(req.headers.authorization || null);
+      if (expectedAuth && req.headers.authorization !== expectedAuth) {
+        res.writeHead(401, { "WWW-Authenticate": 'Basic realm="Transmission"' });
+        return res.end();
+      }
+      if (req.headers["x-transmission-session-id"] !== validSessionId) {
+        res.writeHead(409, { "X-Transmission-Session-Id": validSessionId }); return res.end();
       }
       const data = JSON.parse(body);
       requests.push(data);
@@ -80,5 +93,5 @@ const server = http.createServer((req, res) => {
     res.end(buf);
   });
 });
-module.exports = { server, requests };
+module.exports = { server, requests, authHeaders, setAuth, expireSession };
 if (require.main === module) server.listen(19091, () => console.log("mock on 19091"));

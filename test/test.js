@@ -1,8 +1,14 @@
 // Verification: loads the real web/rpc.js + format.js against a mock
 // JSON-RPC 2.0 server, asserts wire format and formatting rules.
 const assert = require("assert");
-const { server, requests } = require("./mock-rpc");
+const { server, requests, authHeaders, setAuth, expireSession } = require("./mock-rpc");
 global.location = { search: "" };
+const sessionStore = {};
+global.sessionStorage = {
+  getItem: k => (k in sessionStore ? sessionStore[k] : null),
+  setItem: (k, v) => { sessionStore[k] = String(v); },
+  removeItem: k => { delete sessionStore[k]; }
+};
 require("../web/format.js");
 require("../web/rpc.js");
 const F = globalThis.TrFormat, rpc = globalThis.TrRpc.call;
@@ -88,6 +94,69 @@ server.listen(0, async () => {
     await rpc("torrent_set_location", { ids: [1], location: "/media", move: true });
     await rpc("torrent_rename_path", { ids: [1], path: "Ubuntu ISO", name: "Ubuntu" });
     await rpc("torrent_remove", { ids: [2], delete_local_data: false });
+
+
+    // ---- login page / Basic Auth (mock credentials, generated per run) ----
+    const fs = require("fs");
+    const html = fs.readFileSync(__dirname + "/../web/index.html", "utf8");
+    const appSrc = fs.readFileSync(__dirname + "/../web/app.js", "utf8");
+    const rpcSrc = fs.readFileSync(__dirname + "/../web/rpc.js", "utf8");
+    const css = fs.readFileSync(__dirname + "/../web/style.css", "utf8");
+    ok("login card in page (user/pass/button/error)",
+       ["login-overlay", "login-card", "login-user", "login-pass", "login-btn", "login-error"]
+         .every(id => html.includes('id="' + id + '"')));
+    ok("login card centered overlay",
+       /#login-overlay\{[^}]*position:fixed[^}]*align-items:center[^}]*justify-content:center/.test(css));
+    ok("login form submit (Enter) + 401 handler wired",
+       appSrc.includes('$("#login-card").onsubmit') && appSrc.includes("onUnauthorized") &&
+       appSrc.includes("showLogin"));
+    ok("credentials in sessionStorage only, never localStorage",
+       /sessionStorage\.setItem/.test(rpcSrc) && !/localStorage\s*\./.test(rpcSrc));
+
+    const mockUser = "mockuser", mockPass = "mock-" + Date.now();
+    const expectBasic = "Basic " + Buffer.from(mockUser + ":" + mockPass).toString("base64");
+    let unauthorizedCalls = 0;
+    globalThis.TrRpc.onUnauthorized(() => { unauthorizedCalls++; });
+    async function expect401(name) {
+      let err = null;
+      try { await rpc("session_get", {}); } catch (e) { err = e; }
+      ok(name, !!err && err.unauthorized === true && err.status === 401);
+    }
+
+    setAuth(mockUser, mockPass);
+    globalThis.TrRpc.clearCredentials();
+    await expect401("no credentials -> 401 (login card shows)");
+    ok("401 fired unauthorized handler", unauthorizedCalls === 1);
+    ok("placeholder Authorization sent (no native dialog)",
+       authHeaders[authHeaders.length - 1] === "Basic Og==");
+    ok("no credentials stored after 401",
+       !globalThis.TrRpc.hasCredentials() && !("trwc-auth" in sessionStore));
+
+    const wrongPass = "wrong-" + Date.now();
+    globalThis.TrRpc.setCredentials(mockUser, wrongPass);
+    ok("sessionStorage holds base64 only, no plaintext",
+       sessionStore["trwc-auth"] === Buffer.from(mockUser + ":" + wrongPass).toString("base64") &&
+       !sessionStore["trwc-auth"].includes(wrongPass) &&
+       !sessionStore["trwc-auth"].includes(mockUser));
+    await expect401("wrong password -> 401 (error + retry)");
+    ok("wrong credentials cleared after 401",
+       !globalThis.TrRpc.hasCredentials() && !("trwc-auth" in sessionStore) &&
+       unauthorizedCalls === 2);
+
+    globalThis.TrRpc.setCredentials(mockUser, mockPass);
+    ok("stored value is base64 Authorization, not plaintext",
+       sessionStore["trwc-auth"] === Buffer.from(mockUser + ":" + mockPass).toString("base64") &&
+       !sessionStore["trwc-auth"].includes(mockPass));
+    expireSession(); // force a fresh 409 CSRF handshake under auth
+    const authed = await rpc("session_get", {});
+    ok("correct credentials -> enters (409 handshake under auth ok)",
+       authed.version.startsWith("4.1.5") &&
+       authHeaders[authHeaders.length - 1] === expectBasic);
+
+    setAuth(null); // instance without auth: straight in, no login card
+    globalThis.TrRpc.clearCredentials();
+    const open = await rpc("session_get", {});
+    ok("no-auth instance -> direct entry", open.version.startsWith("4.1.5"));
 
     // wire-format assertions: every recorded request is JSON-RPC 2.0 + snake_case
     ok("all requests jsonrpc=2.0", requests.every(r => r.jsonrpc === "2.0" && r.id != null));
