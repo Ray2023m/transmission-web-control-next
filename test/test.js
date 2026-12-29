@@ -1,0 +1,72 @@
+// Verification: loads the real web/rpc.js + format.js against a mock
+// JSON-RPC 2.0 server, asserts wire format and formatting rules.
+const assert = require("assert");
+const { server, requests } = require("./mock-rpc");
+global.location = { search: "" };
+require("../web/format.js");
+require("../web/rpc.js");
+const F = globalThis.TrFormat, rpc = globalThis.TrRpc.call;
+let pass = 0;
+function ok(name, cond) { assert(cond, name); console.log("PASS", name); pass++; }
+
+server.listen(0, async () => {
+  const port = server.address().port;
+  globalThis.TrRpc.setEndpoint(`http://127.0.0.1:${port}/transmission/rpc`);
+  try {
+    // formatting requirements
+    ok("ratio long decimal -> 0.015", F.ratio(0.0149047619047619) === "0.015");
+    ok("ratio -1 -> -", F.ratio(-1) === "-");
+    ok("ratio -2 -> ∞", F.ratio(-2) === "∞");
+    ok("size 0 -> 0 B", F.size(0) === "0 B");
+    ok("time 0 -> -", F.time(0) === "-");
+
+    // session_get (409 CSRF handshake handled inside rpc.js)
+    const s = await rpc("session_get", {});
+    ok("session_get version", s.version.startsWith("4.1.5"));
+    ok("session_get rpc_version_semver", s.rpc_version_semver === "6.0.1");
+    ok("session_get encryption=allowed (new value)", s.encryption === "allowed");
+
+    // torrent_get full + recently_active
+    const fields = ["id", "name", "upload_ratio", "activity_date", "tracker_stats", "error_string"];
+    const r1 = await rpc("torrent_get", { fields });
+    ok("torrent_get returns 2", r1.torrents.length === 2);
+    const r2 = await rpc("torrent_get", { fields, ids: "recently_active" });
+    ok("recently_active removed array", Array.isArray(r2.removed));
+
+    // torrent_add / duplicate
+    const add = await rpc("torrent_add", { filename: "magnet:?xt=urn:btih:abc", download_dir: "/downloads", paused: false });
+    ok("torrent_add -> torrent_added", !!add.torrent_added);
+    const dup = await rpc("torrent_add", { filename: "dup.torrent" });
+    ok("torrent_add duplicate -> torrent_duplicate", !!dup.torrent_duplicate);
+
+    // session_set / free_space / port_test / stats / actions
+    await rpc("session_set", { alt_speed_enabled: true, cache_size_mib: 8 });
+    const fsr = await rpc("free_space", { path: "/downloads" });
+    ok("free_space size_bytes", fsr.size_bytes > 0);
+    const pt = await rpc("port_test", {});
+    ok("port_test port_is_open", pt.port_is_open === true);
+    const st = await rpc("session_stats", {});
+    ok("session_stats torrent_count", st.torrent_count === 2);
+    for (const m of ["torrent_start", "torrent_stop", "torrent_verify", "torrent_reannounce",
+                     "queue_move_top", "blocklist_update", "session_close"])
+      await rpc(m, m.startsWith("torrent_") || m.startsWith("queue_") ? { ids: [1] } : {});
+    await rpc("torrent_set", { ids: [1], files_wanted: [0], tracker_list: "https://t.example/announce" });
+    await rpc("torrent_set_location", { ids: [1], location: "/media", move: true });
+    await rpc("torrent_rename_path", { ids: [1], path: "Ubuntu ISO", name: "Ubuntu" });
+    await rpc("torrent_remove", { ids: [2], delete_local_data: false });
+
+    // wire-format assertions: every recorded request is JSON-RPC 2.0 + snake_case
+    ok("all requests jsonrpc=2.0", requests.every(r => r.jsonrpc === "2.0" && r.id != null));
+    ok("no old 'arguments'/'tag' keys", requests.every(r => !("arguments" in r) && !("tag" in r)));
+    const wire = JSON.stringify(requests);
+    ok("no kebab-case method/field on wire",
+       !/"(torrent|session|queue|free|port|blocklist)-[a-z]/.test(wire) &&
+       !/"[a-z]+-[a-z]+":/.test(wire.replace(/"[^"]*:[^"]*"/g, '""')));
+    ok("no camelCase field on wire", !/"(uploadRatio|activityDate|errorString|trackerStats|downloadDir|hashString)"/.test(wire));
+    console.log("\n--- sample wire requests ---");
+    requests.slice(0, 4).forEach(r => console.log(JSON.stringify(r)));
+    console.log(`\nALL ${pass} TESTS PASS`);
+  } catch (e) {
+    console.error("FAIL", e); process.exitCode = 1;
+  } finally { server.close(); }
+});

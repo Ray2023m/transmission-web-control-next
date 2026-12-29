@@ -1,0 +1,443 @@
+"use strict";
+/* Reference-layout rewrite of transmission-web-control.
+   All RPC is native JSON-RPC 2.0 + snake_case (rpc-spec.md, Transmission >= 4.1.0).
+   Methods used (spec section):
+     torrent_get §3.3, torrent_add §3.4, torrent_remove §3.5, torrent_set_location §3.6,
+     torrent_rename_path §3.7, torrent_start/stop/verify/reannounce §3.1, torrent_set §3.2,
+     session_get §4.1.2, session_set §4.1.1, session_stats §4.2, blocklist_update §4.3,
+     port_test §4.4, free_space §4.7, queue_move_* §4.6 */
+var rpc = TrRpc.call, F = TrFormat;
+var $ = function (s) { return document.querySelector(s); };
+var STATUS = ["已暂停", "等待校验", "校验中", "等待下载", "下载中", "等待做种", "做种中"]; // §3.3 status 0-6
+var FIELDS = ["id","name","status","hash_string","total_size","percent_done","added_date",
+  "tracker_stats","left_until_done","rate_download","rate_upload","recheck_progress",
+  "peers_getting_from_us","peers_sending_to_us","upload_ratio","uploaded_ever","downloaded_ever",
+  "download_dir","error","error_string","done_date","queue_position","activity_date","labels","eta"];
+var state = { torrents: {}, loaded: false, filter: { type: "status", value: "all" },
+  search: "", sortKey: "added_date", sortAsc: false, page: 1, pageSize: 100,
+  selected: {}, detailId: null, detailTab: "general", session: {}, timer: null };
+
+function toast(msg) { var t = $("#toast"); t.textContent = msg; t.className = "show";
+  setTimeout(function () { t.className = ""; }, 3200); }
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+  return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]; }); }
+function errText(t) { // dedupe tracker warnings vs error_string (adaptation requirement)
+  var msgs = [];
+  (t.tracker_stats || []).forEach(function (s) {
+    if (s.last_announce_result && !s.has_announced === false) {}
+    if (s.last_announce_result && s.last_announce_succeeded === false &&
+        msgs.indexOf(s.last_announce_result) < 0) msgs.push(s.last_announce_result);
+  });
+  if (t.error_string && msgs.indexOf(t.error_string) < 0) msgs.push(t.error_string);
+  return msgs.join("; ");
+}
+function trackerHost(t) {
+  var s = (t.tracker_stats || [])[0];
+  return s ? (s.host || s.announce || "") : "";
+}
+function seeders(t) { var n = 0; (t.tracker_stats || []).forEach(function (s) { n = Math.max(n, s.seeder_count || 0); }); return n; }
+function leechers(t) { var n = 0; (t.tracker_stats || []).forEach(function (s) { n = Math.max(n, s.leecher_count || 0); }); return n; }
+
+/* ---------- data loading: full first, then recently_active (§3.1/§3.3) ---------- */
+function loadTorrents() {
+  var params = { fields: FIELDS };
+  if (state.loaded) params.ids = "recently_active";
+  return rpc("torrent_get", params).then(function (r) {
+    (r.torrents || []).forEach(function (t) { state.torrents[t.id] = t; });
+    (r.removed || []).forEach(function (id) { delete state.torrents[id]; delete state.selected[id]; });
+    state.loaded = true;
+    render();
+  }).catch(function (e) { toast("加载种子失败: " + e.message); });
+}
+function loadSession() {
+  return rpc("session_get", {}).then(function (r) {
+    state.session = r;
+    $("#st-version").textContent = "Transmission " + (r.version || "") +
+      " · RPC " + (r.rpc_version_semver || r.rpc_version || "");
+    $("#btn-alt").classList.toggle("on", !!r.alt_speed_enabled);
+    if (r.download_dir) return rpc("free_space", { path: r.download_dir }).then(function (fs) {
+      $("#st-free").textContent = "可用空间 " + F.size(fs.size_bytes);
+    }).catch(function () {});
+  }).catch(function (e) { toast("读取配置失败: " + e.message); });
+}
+function loadStats() {
+  return rpc("session_stats", {}).then(function (r) {
+    $("#st-down").textContent = F.speed(r.download_speed) || "0 B/s";
+    $("#st-up").textContent = F.speed(r.upload_speed) || "0 B/s";
+    $("#st-count").textContent = "全部 " + r.torrent_count + " · 活动 " + r.active_torrent_count +
+      " · 暂停 " + r.paused_torrent_count;
+  }).catch(function () {});
+}
+function refresh() { return Promise.all([loadTorrents(), loadStats()]); }
+
+/* ---------- filtering / nav ---------- */
+function all() { return Object.keys(state.torrents).map(function (k) { return state.torrents[k]; }); }
+function matchFilter(t) {
+  var f = state.filter;
+  if (state.search && t.name.toLowerCase().indexOf(state.search) < 0) return false;
+  if (f.type === "folder") return t.download_dir === f.value;
+  if (f.type === "tracker") return trackerHost(t) === f.value;
+  if (f.type === "label") return (t.labels || []).indexOf(f.value) >= 0;
+  switch (f.value) {
+    case "all": return true;
+    case "downloading": return t.status === 3 || t.status === 4;
+    case "seeding": return t.status === 5 || t.status === 6;
+    case "paused": return t.status === 0;
+    case "checking": return t.status === 1 || t.status === 2;
+    case "active": return (t.rate_download || 0) > 0 || (t.rate_upload || 0) > 0;
+    case "error": return t.error > 0;
+    case "warning": return t.error === 0 && !!errText(t);
+  }
+  return true;
+}
+function navItem(type, value, label, count) {
+  var on = state.filter.type === type && state.filter.value === value ? " on" : "";
+  return '<div class="nav-item' + on + '" data-type="' + type + '" data-value="' + esc(value) +
+    '"><span class="nm" title="' + esc(label) + '">' + esc(label) + '</span><span class="cnt">(' + count + ")</span></div>";
+}
+function renderNav(list) {
+  var c = { all: list.length, downloading: 0, seeding: 0, paused: 0, checking: 0, active: 0, error: 0, warning: 0 };
+  var folders = {}, trackers = {}, labels = {};
+  list.forEach(function (t) {
+    if (t.status === 3 || t.status === 4) c.downloading++;
+    if (t.status === 5 || t.status === 6) c.seeding++;
+    if (t.status === 0) c.paused++;
+    if (t.status === 1 || t.status === 2) c.checking++;
+    if ((t.rate_download || 0) > 0 || (t.rate_upload || 0) > 0) c.active++;
+    if (t.error > 0) c.error++; else if (errText(t)) c.warning++;
+    folders[t.download_dir] = (folders[t.download_dir] || 0) + 1;
+    var h = trackerHost(t); if (h) trackers[h] = (trackers[h] || 0) + 1;
+    (t.labels || []).forEach(function (l) { labels[l] = (labels[l] || 0) + 1; });
+  });
+  $("#nav-status").innerHTML =
+    navItem("status", "all", "全部", c.all) + navItem("status", "downloading", "下载中", c.downloading) +
+    navItem("status", "seeding", "做种中", c.seeding) + navItem("status", "paused", "已暂停", c.paused) +
+    navItem("status", "checking", "校验中", c.checking) + navItem("status", "active", "活动", c.active) +
+    navItem("status", "error", "错误", c.error) + navItem("status", "warning", "警告", c.warning);
+  function group(el, obj, type) {
+    $(el).innerHTML = Object.keys(obj).sort().map(function (k) { return navItem(type, k, k, obj[k]); }).join("") || '<div class="nav-item"><span class="nm">-</span></div>';
+  }
+  group("#nav-folders", folders, "folder");
+  group("#nav-trackers", trackers, "tracker");
+  group("#nav-labels", labels, "label");
+  document.querySelectorAll(".nav-item[data-type]").forEach(function (el) {
+    el.onclick = function () { state.filter = { type: el.dataset.type, value: el.dataset.value }; state.page = 1; render(); };
+  });
+}
+
+/* ---------- table (columns reference original torrent-fields.json) ---------- */
+var COLS = [
+  { key: "_ck", label: "", cls: "ctr" },
+  { key: "name", label: "名称" },
+  { key: "total_size", label: "大小", cls: "num", fmt: function (t) { return F.size(t.total_size); } },
+  { key: "percent_done", label: "进度", cls: "ctr", fmt: function (t) {
+      var p = Math.round((t.percent_done || 0) * 1000) / 10;
+      return '<span class="bar"><i style="width:' + p + '%"></i></span> ' + p + "%"; } },
+  { key: "eta", label: "剩余时间", cls: "num", fmt: function (t) { return t.percent_done >= 1 ? "-" : F.eta(t.eta); } },
+  { key: "upload_ratio", label: "分享率", cls: "num", fmt: function (t) { return F.ratio(t.upload_ratio); } },
+  { key: "status", label: "状态", cls: "ctr", fmt: function (t) { return STATUS[t.status] || t.status; } },
+  { key: "_seed", label: "种子", cls: "ctr", fmt: function (t) { return seeders(t) + " (" + (t.peers_sending_to_us || 0) + ")"; } },
+  { key: "_leech", label: "下载", cls: "ctr", fmt: function (t) { return leechers(t) + " (" + (t.peers_getting_from_us || 0) + ")"; } },
+  { key: "rate_download", label: "下载速度", cls: "num", fmt: function (t) { return F.speed(t.rate_download); } },
+  { key: "rate_upload", label: "上传速度", cls: "num", fmt: function (t) { return F.speed(t.rate_upload); } },
+  { key: "downloaded_ever", label: "已下载", cls: "num", fmt: function (t) { return F.size(t.downloaded_ever); } },
+  { key: "uploaded_ever", label: "已上传", cls: "num", fmt: function (t) { return F.size(t.uploaded_ever); } },
+  { key: "added_date", label: "添加时间", cls: "ctr", fmt: function (t) { return F.time(t.added_date); } },
+  { key: "id", label: "ID", cls: "ctr" },
+  { key: "queue_position", label: "队列", cls: "ctr" },
+  { key: "_tracker", label: "Tracker", fmt: function (t) { return esc(trackerHost(t)); } },
+  { key: "download_dir", label: "下载目录", fmt: function (t) { return esc(t.download_dir); } },
+  { key: "activity_date", label: "最后活动", cls: "ctr", fmt: function (t) { return F.time(t.activity_date); } },
+  { key: "done_date", label: "完成时间", cls: "ctr", fmt: function (t) { return F.time(t.done_date); } }
+];
+function render() {
+  var list = all();
+  renderNav(list);
+  var rows = list.filter(matchFilter);
+  var k = state.sortKey;
+  rows.sort(function (a, b) {
+    var x = a[k], y = b[k];
+    if (typeof x === "string") return state.sortAsc ? x.localeCompare(y) : y.localeCompare(x);
+    return state.sortAsc ? (x || 0) - (y || 0) : (y || 0) - (x || 0);
+  });
+  var pages = Math.max(1, Math.ceil(rows.length / state.pageSize));
+  if (state.page > pages) state.page = pages;
+  var pageRows = rows.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
+  $("#thead-row").innerHTML = COLS.map(function (c) {
+    var arrow = state.sortKey === c.key ? (state.sortAsc ? " ▲" : " ▼") : "";
+    return '<th class="' + (c.cls || "") + '" data-key="' + c.key + '">' +
+      (c.key === "_ck" ? '<input type="checkbox" id="ck-all">' : c.label + arrow) + "</th>";
+  }).join("");
+  document.querySelectorAll("#thead-row th[data-key]").forEach(function (th) {
+    th.onclick = function (e) {
+      if (th.dataset.key === "_ck") return;
+      if (state.sortKey === th.dataset.key) state.sortAsc = !state.sortAsc;
+      else { state.sortKey = th.dataset.key; state.sortAsc = true; }
+      render();
+    };
+  });
+  var ckAll = $("#ck-all");
+  if (ckAll) ckAll.onchange = function () {
+    pageRows.forEach(function (t) { if (ckAll.checked) state.selected[t.id] = 1; else delete state.selected[t.id]; });
+    render();
+  };
+  $("#tbody").innerHTML = pageRows.map(function (t) {
+    var err = errText(t);
+    return '<tr data-id="' + t.id + '"' + (state.selected[t.id] ? ' class="sel"' : "") + ">" +
+      COLS.map(function (c) {
+        if (c.key === "_ck") return '<td class="ctr"><input type="checkbox" class="ck" data-id="' + t.id + '"' + (state.selected[t.id] ? " checked" : "") + "></td>";
+        if (c.key === "name") return '<td class="name-cell" title="' + esc(t.name) + (err ? "\n" + esc(err) : "") + '">' +
+          (err ? '<span class="' + (t.error > 0 ? "err" : "warn") + '">⚠ </span>' : "") + esc(t.name) + "</td>";
+        return '<td class="' + (c.cls || "") + '">' + (c.fmt ? c.fmt(t) : esc(t[c.key])) + "</td>";
+      }).join("") + "</tr>";
+  }).join("");
+  document.querySelectorAll("#tbody tr").forEach(function (tr) {
+    tr.onclick = function (e) {
+      var id = +tr.dataset.id;
+      if (e.target.classList.contains("ck")) {
+        if (e.target.checked) state.selected[id] = 1; else delete state.selected[id];
+        render(); return;
+      }
+      state.detailId = id; renderDetail(); render();
+    };
+  });
+  $("#page-info").textContent = "第 " + state.page + " / " + pages + " 页，共 " + rows.length + " 个";
+  $("#sel-info").textContent = "已选 " + Object.keys(state.selected).length + " 个";
+  if (state.detailId && state.torrents[state.detailId]) renderDetail(false);
+}
+function selectedIds() { return Object.keys(state.selected).map(Number); }
+
+/* ---------- detail panel ---------- */
+function renderDetail(fetchMore) {
+  var t = state.torrents[state.detailId];
+  if (!t) { $("#detail-body").textContent = "选中一个种子查看详情"; return; }
+  $("#detail-name").textContent = t.name;
+  document.querySelectorAll("#detail-tabs button").forEach(function (b) {
+    b.classList.toggle("on", b.dataset.tab === state.detailTab);
+  });
+  var body = $("#detail-body");
+  if (state.detailTab === "general") {
+    var err = errText(t);
+    body.innerHTML = '<dl class="kv">' +
+      "<dt>名称</dt><dd>" + esc(t.name) + "</dd>" +
+      "<dt>状态</dt><dd>" + STATUS[t.status] + " · 进度 " + Math.round((t.percent_done || 0) * 1000) / 10 + "%</dd>" +
+      "<dt>大小</dt><dd>" + F.size(t.total_size) + "（剩余 " + F.size(t.left_until_done) + "）</dd>" +
+      "<dt>已下载/上传</dt><dd>" + F.size(t.downloaded_ever) + " / " + F.size(t.uploaded_ever) +
+        " · 分享率 " + F.ratio(t.upload_ratio) + "</dd>" +
+      "<dt>下载目录</dt><dd>" + esc(t.download_dir) + "</dd>" +
+      "<dt>Hash</dt><dd>" + esc(t.hash_string) + "</dd>" +
+      "<dt>添加/完成/活动</dt><dd>" + F.time(t.added_date) + " / " + F.time(t.done_date) + " / " + F.time(t.activity_date) + "</dd>" +
+      (err ? '<dt>错误</dt><dd class="err">' + esc(err) + "</dd>" : "") + "</dl>";
+    return;
+  }
+  if (fetchMore === false && state._detailCache && state._detailCache.id === t.id &&
+      state._detailCache.tab === state.detailTab) { body.innerHTML = state._detailCache.html; bindDetail(); return; }
+  var fields = { files: ["files", "file_stats", "priorities", "wanted"],
+                 peers: ["peers"], trackers: ["tracker_stats"] }[state.detailTab];
+  rpc("torrent_get", { ids: [t.id], fields: fields }).then(function (r) {
+    var d = (r.torrents || [])[0] || {}, html = "";
+    if (state.detailTab === "files") {
+      html = "<table><tr><th></th><th>文件</th><th class=num>大小</th><th class=num>已完成</th><th class=ctr>优先级</th></tr>" +
+        (d.files || []).map(function (f, i) {
+          var st = (d.file_stats || [])[i] || {};
+          return '<tr><td class=ctr><input type="checkbox" class="file-wanted" data-i="' + i + '"' +
+            (st.wanted ? " checked" : "") + '></td><td>' + esc(f.name) + '</td><td class=num>' + F.size(f.length) +
+            '</td><td class=num>' + F.size(st.bytes_completed) + '</td><td class=ctr>' +
+            ["低", "正常", "高"][(st.priority || 0) + 1] + "</td></tr>";
+        }).join("") + "</table>";
+    } else if (state.detailTab === "peers") {
+      html = "<table><tr><th>地址</th><th>客户端</th><th class=ctr>进度</th><th class=num>下载</th><th class=num>上传</th><th>标志</th></tr>" +
+        (d.peers || []).map(function (p) {
+          return "<tr><td>" + esc(p.address) + ":" + p.port + "</td><td>" + esc(p.client_name) +
+            '</td><td class=ctr>' + Math.round((p.progress || 0) * 100) + '%</td><td class=num>' + F.speed(p.rate_to_client) +
+            '</td><td class=num>' + F.speed(p.rate_to_peer) + "</td><td>" + esc(p.flag_str) + "</td></tr>";
+        }).join("") + "</table>";
+    } else {
+      html = "<table><tr><th>Tracker</th><th class=ctr>状态</th><th class=ctr>种子</th><th class=ctr>下载</th><th>上次汇报</th><th>结果</th></tr>" +
+        (d.tracker_stats || []).map(function (s) {
+          return "<tr><td>" + esc(s.announce) + '</td><td class=ctr>' +
+            ["未活动", "等待", "排队", "活动"][s.announce_state] + '</td><td class=ctr>' + s.seeder_count +
+            '</td><td class=ctr>' + s.leecher_count + "</td><td>" + F.time(s.last_announce_time) +
+            "</td><td>" + esc(s.last_announce_result) + "</td></tr>";
+        }).join("") + "</table>";
+    }
+    state._detailCache = { id: t.id, tab: state.detailTab, html: html };
+    body.innerHTML = html; bindDetail();
+  }).catch(function (e) { body.textContent = "加载详情失败: " + e.message; });
+}
+function bindDetail() {
+  document.querySelectorAll(".file-wanted").forEach(function (ck) {
+    ck.onchange = function () {
+      var params = { ids: [state.detailId] };
+      params[ck.checked ? "files_wanted" : "files_unwanted"] = [+ck.dataset.i]; // §3.2
+      rpc("torrent_set", params).then(function () { toast("已更新文件选择"); })
+        .catch(function (e) { toast("更新失败: " + e.message); ck.checked = !ck.checked; });
+    };
+  });
+}
+
+/* ---------- actions ---------- */
+function act(method, ids) {
+  if (!ids.length) { toast("请先选择种子"); return Promise.resolve(); }
+  return rpc(method, { ids: ids }).then(refresh)
+    .catch(function (e) { toast("操作失败: " + e.message); });
+}
+function openDlg(id) { var d = $(id); if (!d.open) d.showModal(); return d; }
+
+document.querySelectorAll("#toolbar button[data-act]").forEach(function (btn) {
+  btn.onclick = function () {
+    var a = btn.dataset.act, ids = selectedIds();
+    if (a === "start") act("torrent_start", ids);
+    else if (a === "stop") act("torrent_stop", ids);
+    else if (a === "verify") act("torrent_verify", ids);
+    else if (a === "reannounce") act("torrent_reannounce", ids);
+    else if (a === "start-all") rpc("torrent_start", {}).then(refresh).catch(function (e) { toast(e.message); });
+    else if (a === "stop-all") rpc("torrent_stop", {}).then(refresh).catch(function (e) { toast(e.message); });
+    else if (a === "reload") { state.loaded = false; refresh(); loadSession(); }
+    else if (a === "alt-speed") {
+      rpc("session_set", { alt_speed_enabled: !state.session.alt_speed_enabled })
+        .then(loadSession).catch(function (e) { toast(e.message); });
+    }
+    else if (a === "add") { $("#add-dir").value = state.session.download_dir || ""; openDlg("#dlg-add"); }
+    else if (a === "remove") {
+      if (!ids.length) return toast("请先选择种子");
+      $("#remove-text").textContent = "确定删除选中的 " + ids.length + " 个种子？";
+      openDlg("#dlg-remove");
+    }
+    else if (a === "rename") {
+      var id = ids[0] || state.detailId;
+      if (!id) return toast("请先选择种子");
+      state._renameId = id; $("#rename-name").value = state.torrents[id].name; openDlg("#dlg-rename");
+    }
+    else if (a === "location") {
+      if (!ids.length) return toast("请先选择种子");
+      $("#loc-dir").value = state.torrents[ids[0]].download_dir || ""; openDlg("#dlg-location");
+    }
+    else if (a === "config") openConfig();
+  };
+});
+$("#add-ok").onclick = function () {
+  var dir = $("#add-dir").value.trim(), paused = $("#add-paused").checked;
+  var url = $("#add-url").value.trim(), files = $("#add-file").files;
+  var jobs = [];
+  if (url) {
+    if (/^[0-9a-f]{40}$/i.test(url)) url = "magnet:?xt=urn:btih:" + url;
+    var p = { filename: url, paused: paused }; if (dir) p.download_dir = dir;
+    jobs.push(rpc("torrent_add", p)); // §3.4
+  }
+  Array.prototype.forEach.call(files, function (file) {
+    jobs.push(new Promise(function (resolve, reject) {
+      var rd = new FileReader();
+      rd.onload = function () {
+        var metainfo = String(rd.result).split("base64,")[1];
+        var p = { metainfo: metainfo, paused: paused }; if (dir) p.download_dir = dir;
+        rpc("torrent_add", p).then(resolve, reject);
+      };
+      rd.readAsDataURL(file);
+    }));
+  });
+  if (!jobs.length) { toast("请填写链接或选择文件"); return; }
+  Promise.all(jobs).then(function (rs) {
+    var dup = rs.filter(function (r) { return r.torrent_duplicate; }).length;
+    toast("添加完成" + (dup ? "（" + dup + " 个重复）" : ""));
+    state.loaded = false; refresh();
+  }).catch(function (e) { toast("添加失败: " + e.message); });
+};
+$("#remove-ok").onclick = function () {
+  rpc("torrent_remove", { ids: selectedIds(), delete_local_data: $("#remove-data").checked }) // §3.5
+    .then(function () { state.selected = {}; state.loaded = false; refresh(); })
+    .catch(function (e) { toast("删除失败: " + e.message); });
+};
+$("#rename-ok").onclick = function () {
+  var id = state._renameId;
+  rpc("torrent_rename_path", { ids: [id], path: state.torrents[id].name, name: $("#rename-name").value.trim() }) // §3.7
+    .then(function () { state.loaded = false; refresh(); })
+    .catch(function (e) { toast("重命名失败: " + e.message); });
+};
+$("#loc-ok").onclick = function () {
+  var dir = $("#loc-dir").value.trim();
+  if (!dir) return toast("目录不能为空");
+  rpc("torrent_set_location", { ids: selectedIds(), location: dir, move: $("#loc-move").checked }) // §3.6
+    .then(function () { state.loaded = false; refresh(); })
+    .catch(function (e) { toast("更改目录失败: " + e.message); });
+};
+
+/* ---------- config dialog (§4.1 fields, snake_case) ---------- */
+var CONFIG_FIELDS = [
+  ["download_dir", "下载目录", "text"], ["incomplete_dir", "未完成目录", "text"],
+  ["incomplete_dir_enabled", "启用未完成目录", "bool"], ["start_added_torrents", "添加后自动开始", "bool"],
+  ["rename_partial_files", "未完成文件加 .part", "bool"], ["trash_original_torrent_files", "删除原始种子文件", "bool"],
+  ["speed_limit_down_enabled", "启用下载限速", "bool"], ["speed_limit_down", "下载限速 kB/s", "num"],
+  ["speed_limit_up_enabled", "启用上传限速", "bool"], ["speed_limit_up", "上传限速 kB/s", "num"],
+  ["alt_speed_down", "备用下载 kB/s", "num"], ["alt_speed_up", "备用上传 kB/s", "num"],
+  ["seed_ratio_limited", "启用分享率限制", "bool"], ["seed_ratio_limit", "分享率限制", "num"],
+  ["idle_seeding_limit_enabled", "启用做种空闲限制", "bool"], ["idle_seeding_limit", "空闲分钟", "num"],
+  ["download_queue_enabled", "启用下载队列", "bool"], ["download_queue_size", "下载队列大小", "num"],
+  ["seed_queue_enabled", "启用做种队列", "bool"], ["seed_queue_size", "做种队列大小", "num"],
+  ["peer_limit_global", "全局连接数", "num"], ["peer_limit_per_torrent", "单种连接数", "num"],
+  ["peer_port", "监听端口", "num"], ["peer_port_random_on_start", "启动随机端口", "bool"],
+  ["port_forwarding_enabled", "端口转发 UPnP/NAT-PMP", "bool"],
+  ["dht_enabled", "DHT", "bool"], ["pex_enabled", "PeX", "bool"], ["lpd_enabled", "本地发现 LPD", "bool"],
+  ["encryption", "加密", "select:required,preferred,allowed"],
+  ["cache_size_mib", "缓存 MiB", "num"],
+  ["blocklist_enabled", "启用黑名单", "bool"], ["blocklist_url", "黑名单 URL", "text"]
+];
+function openConfig() {
+  rpc("session_get", {}).then(function (s) {
+    state.session = s;
+    $("#config-fields").innerHTML =
+      '<div class="cfg-row"><label>配置目录</label><span>' + esc(s.config_dir || "-") + "</span></div>" +
+      '<div class="cfg-row"><label>版本</label><span>' + esc(s.version || "") + " · RPC " + esc(s.rpc_version_semver || "") + "</span></div>" +
+      CONFIG_FIELDS.map(function (f) {
+        var v = s[f[0]], input;
+        if (f[2] === "bool") input = '<input type="checkbox" id="cfg-' + f[0] + '"' + (v ? " checked" : "") + ">";
+        else if (f[2].indexOf("select:") === 0) input = '<select id="cfg-' + f[0] + '">' +
+          f[2].slice(7).split(",").map(function (o) {
+            return '<option' + (o === v ? " selected" : "") + ">" + o + "</option>"; }).join("") + "</select>";
+        else input = '<input type="text" id="cfg-' + f[0] + '" value="' + esc(v == null ? "" : v) + '">';
+        return '<div class="cfg-row"><label>' + f[1] + "</label>" + input + "</div>";
+      }).join("");
+    openDlg("#dlg-config");
+  }).catch(function (e) { toast("读取配置失败: " + e.message); });
+}
+$("#cfg-ok").onclick = function () {
+  var params = {}, s = state.session;
+  CONFIG_FIELDS.forEach(function (f) {
+    var el = $("#cfg-" + f[0]); if (!el) return;
+    var v = f[2] === "bool" ? el.checked : el.value.trim();
+    if (f[2] === "num") v = Number(v);
+    if (v === s[f[0]]) return;
+    // never write empty directory/url values back (adaptation requirement)
+    if (typeof v === "string" && v === "" && /(_dir|_url|_filename)$/.test(f[0])) return;
+    if (f[2] === "num" && isNaN(v)) return;
+    params[f[0]] = v;
+  });
+  if (!Object.keys(params).length) { toast("没有改动"); return; }
+  rpc("session_set", params).then(function () { toast("配置已保存"); loadSession(); })
+    .catch(function (e) { toast("保存失败: " + e.message); });
+};
+$("#cfg-port-test").onclick = function () {
+  toast("正在测试端口…");
+  rpc("port_test", {}).then(function (r) { toast(r.port_is_open ? "端口开放" : "端口未开放"); })
+    .catch(function (e) { toast("端口测试失败: " + e.message); });
+};
+$("#cfg-blocklist").onclick = function () {
+  rpc("blocklist_update", {}).then(function (r) { toast("黑名单已更新，共 " + r.blocklist_size + " 条"); })
+    .catch(function (e) { toast("黑名单更新失败: " + e.message); });
+};
+
+/* ---------- misc wiring ---------- */
+$("#search").oninput = function () { state.search = this.value.trim().toLowerCase(); state.page = 1; render(); };
+$("#page-prev").onclick = function () { if (state.page > 1) { state.page--; render(); } };
+$("#page-next").onclick = function () { state.page++; render(); };
+$("#page-size").onchange = function () { state.pageSize = +this.value; state.page = 1; render(); };
+document.querySelectorAll("#detail-tabs button").forEach(function (b) {
+  b.onclick = function () { state.detailTab = b.dataset.tab; state._detailCache = null; renderDetail(); };
+});
+function setTimer() {
+  clearInterval(state.timer);
+  var sec = +$("#reload-interval").value;
+  if (sec > 0) state.timer = setInterval(refresh, sec * 1000);
+}
+$("#reload-interval").onchange = setTimer;
+loadSession().then(refresh).then(setTimer);

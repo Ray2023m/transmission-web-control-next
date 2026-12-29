@@ -1,0 +1,21 @@
+services:
+  transmission:
+    build: .
+    image: ghcr.io/ray2023m/transmission-web-control-next:1.0.0
+    container_name: transmission-web-control-next
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Asia/Shanghai
+      # optional auth:
+      # - USER=admin
+      # - PASS=change-me
+    volumes:
+      - ./config:/config
+      - ./downloads:/downloads
+      - ./watch:/watch
+    ports:
+      - "9091:9091"
+      - "51413:51413"
+      - "51413:51413/udp"
+    restart: unless-stopped
