@@ -71,7 +71,9 @@ function applySession(r) {
     " · RPC " + (r.rpc_version_semver || r.rpc_version || "");
   $("#btn-alt").classList.toggle("on", !!r.alt_speed_enabled);
   if (r.download_dir) rpc("free_space", { path: r.download_dir }).then(function (fs) {
-    $("#st-free").textContent = "可用空间 " + F.size(fs.size_bytes);
+    state.freeSpace = F.size(fs.size_bytes);
+    $("#st-free").textContent = "可用空间 " + state.freeSpace;
+    renderNav(all());
   }).catch(function () {});
 }
 function loadSession() { // resolves true on success, false on failure (incl. 401)
@@ -95,15 +97,18 @@ function loadStats() {
 function renderStatistics(r) {
   function block(title, st) {
     st = st || {};
-    function row(label, value) {
-      return '<div class="nav-item stat"><span class="nm">' + label + '</span><span class="cnt">' + value + "</span></div>";
+    function row(label, value, last) {
+      return '<div class="nav-item stat"><span class="t-indent t-line"></span><span class="t-indent"></span>' +
+        '<span class="t-indent ' + (last ? "t-joinbottom" : "t-join") + '"></span>' +
+        '<i class="iconfont tr-icon-empty"></i><span class="nm">' + label + " " + value + "</span></div>";
     }
-    return '<div class="nav-subtitle">' + title + "</div>" +
-      row("已上传：", F.size(st.uploaded_bytes)) +
-      row("已下载：", F.size(st.downloaded_bytes)) +
-      row("已添加文件：", st.files_added == null ? "-" : st.files_added) +
-      row("会话次数：", st.session_count == null ? "-" : st.session_count) +
-      row("活动时间：", F.duration(st.seconds_active));
+    return '<div class="nav-subtitle"><span class="t-indent t-line"></span><span class="t-hit open last"></span>' +
+      '<i class="iconfont tr-icon-folder"></i>' + title + "</div>" +
+      row("已上传:", F.size(st.uploaded_bytes)) +
+      row("已下载:", F.size(st.downloaded_bytes)) +
+      row("已添加文件:", st.files_added == null ? "-" : st.files_added) +
+      row("会话次数:", st.session_count == null ? "-" : st.session_count) +
+      row("活动时间:", F.duration(st.seconds_active), true);
   }
   $("#nav-statistics").innerHTML = block("累计", r.cumulative_stats) + block("当前会话", r.current_stats);
 }
@@ -135,10 +140,19 @@ function matchFilter(t) {
   }
   return true;
 }
-function navItem(type, value, label, count, title) {
+var NAV_ICONS = { all: "tr-icon-home", downloading: "tr-icon-download", paused: "tr-icon-pause2",
+  seeding: "tr-icon-upload", checking: "tr-icon-data-check", active: "tr-icon-actively",
+  error: "tr-icon-errors", warning: "tr-icon-warning" };
+function navItem(type, value, label, count, title, icon, depth, last, free) {
   var on = state.filter.type === type && state.filter.value === value ? " on" : "";
-  return '<div class="nav-item' + on + '" data-type="' + type + '" data-value="' + esc(value) +
-    '"><span class="nm" title="' + esc(title || label) + '">' + esc(label) + '</span><span class="cnt">(' + count + ")</span></div>";
+  var ind = "";
+  for (var i = 0; i < (depth || 0); i++)
+    ind += '<span class="t-indent' + (i === depth - 1 ? (last ? " t-joinbottom" : " t-join") : " t-line") + '"></span>';
+  return '<div class="nav-item' + on + '" data-type="' + type + '" data-value="' + esc(value) + '">' + ind +
+    (icon ? '<i class="iconfont ' + icon + '"></i>' : "") +
+    '<span class="nm" title="' + esc(title || label) + '">' + esc(label) +
+    ' <span class="cnt">(' + count + ")</span></span>" +
+    (free ? '<span class="free">[' + esc(free) + "]</span>" : "") + "</div>";
 }
 /* Download-directory tree, old theme口径: one node per path segment,
    ancestor counts include all descendants; selecting a node filters its
@@ -156,12 +170,17 @@ function renderFolderNodes(children, depth) {
     var hasKids = Object.keys(node.children).length > 0;
     var open = hasKids && isFolderExpanded(node);
     var on = state.filter.type === "folder" && state.filter.value === node.path ? " on" : "";
-    var arrow = hasKids
-      ? '<span class="tree-arrow' + (open ? "" : " collapsed") + '" data-path="' + esc(node.path) + '"></span>'
-      : '<span class="tree-spacer"></span>';
-    return '<div class="nav-item' + on + '" data-type="folder" data-value="' + esc(node.path) +
-      '" style="padding-left:' + (6 + depth * 14) + 'px"><span class="nm" title="' + esc(node.path) + '">' +
-      arrow + esc(node.name) + '</span><span class="cnt">(' + node.count + ")</span></div>" +
+    var keys = Object.keys(children), isLast = k === keys[keys.length - 1];
+    var ind = "";
+    for (var i = 0; i < depth; i++) ind += '<span class="t-indent t-line"></span>';
+    ind += '<span class="t-indent ' + (isLast ? "t-joinbottom" : "t-join") + '"></span>';
+    var hit = hasKids
+      ? '<span class="t-hit tree-arrow' + (open ? " open" : "") + (isLast ? " last" : "") + '" data-path="' + esc(node.path) + '"></span>'
+      : "";
+    return '<div class="nav-item' + on + '" data-type="folder" data-value="' + esc(node.path) + '">' + ind + hit +
+      '<i class="iconfont tr-icon-folder"></i><span class="nm" title="' + esc(node.path) + '">' +
+      esc(node.name) + ' <span class="cnt">(' + node.count + ")</span></span>" +
+      (depth === 0 && state.freeSpace ? '<span class="free">[' + esc(state.freeSpace) + "]</span>" : "") + "</div>" +
       (open ? renderFolderNodes(node.children, depth + 1) : "");
   }).join("");
 }
@@ -188,6 +207,30 @@ document.querySelectorAll(".nav-title[data-group]").forEach(function (title) {
     navCollapsed[k] = !navCollapsed[k];
     try { localStorage.setItem("trwc-nav-collapsed", JSON.stringify(navCollapsed)); } catch (e) {}
     applyNavCollapsed();
+/* Left width drag: old theme EasyUI layout region:'west',split:true
+   (index.html #m_left_layout), width persisted like layoutResize. */
+(function () {
+  var left = $("#left"), split = $("#left-split"), MIN = 160, MAX = 560;
+  var saved = parseInt(localStorage.getItem("trwc-left-width") || "", 10);
+  if (saved >= MIN && saved <= MAX) left.style.width = saved + "px";
+  split.addEventListener("mousedown", function (e) {
+    e.preventDefault();
+    var x0 = e.clientX, w0 = left.offsetWidth;
+    document.body.classList.add("dragging");
+    function move(ev) {
+      var w = Math.min(MAX, Math.max(MIN, w0 + ev.clientX - x0));
+      left.style.width = w + "px";
+    }
+    function up() {
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("mouseup", up);
+      document.body.classList.remove("dragging");
+      try { localStorage.setItem("trwc-left-width", String(left.offsetWidth)); } catch (err) {}
+    }
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mouseup", up);
+  });
+})();
   };
 });
 applyNavCollapsed();
@@ -205,13 +248,18 @@ function renderNav(list) {
     var h = trackerHost(t); if (h) trackers[h] = (trackers[h] || 0) + 1;
     (t.labels || []).forEach(function (l) { labels[l] = (labels[l] || 0) + 1; });
   });
+  var stItems = [["downloading", "下载中"], ["paused", "已暂停"], ["seeding", "正在做种"],
+    ["checking", "正在校验"], ["active", "活动中"], ["error", "错误"], ["warning", "警告"]];
   $("#nav-status").innerHTML =
-    navItem("status", "all", "全部", c.all) + navItem("status", "downloading", "下载中", c.downloading) +
-    navItem("status", "seeding", "做种中", c.seeding) + navItem("status", "paused", "已暂停", c.paused) +
-    navItem("status", "checking", "校验中", c.checking) + navItem("status", "active", "活动", c.active) +
-    navItem("status", "error", "错误", c.error) + navItem("status", "warning", "警告", c.warning);
+    navItem("status", "all", "全部", c.all, null, NAV_ICONS.all, 0, false, state.freeSpace) +
+    stItems.map(function (it, i) {
+      return navItem("status", it[0], it[1], c[it[0]], null, NAV_ICONS[it[0]], 1, i === stItems.length - 1);
+    }).join("");
   function group(el, obj, type) {
-    $(el).innerHTML = Object.keys(obj).sort().map(function (k) { return navItem(type, k, k, obj[k]); }).join("") || '<div class="nav-item"><span class="nm">-</span></div>';
+    var ks = Object.keys(obj).sort();
+    $(el).innerHTML = ks.map(function (k, i) {
+      return navItem(type, k, k, obj[k], null, type === "tracker" ? "tr-icon-servers" : "tr-icon-labels", 1, i === ks.length - 1);
+    }).join("") || '<div class="nav-item"><span class="nm">-</span></div>';
   }
   $("#nav-folders").innerHTML = renderFolderNodes(F.folderTree(folderDirs).children, 0) ||
     '<div class="nav-item"><span class="nm">-</span></div>';
@@ -221,7 +269,7 @@ function renderNav(list) {
     el.onclick = function (e) {
       if (e.target.classList.contains("tree-arrow")) {
         var path = e.target.dataset.path;
-        folderExpanded[path] = e.target.classList.contains("collapsed");
+        folderExpanded[path] = !e.target.classList.contains("open");
         try { localStorage.setItem("trwc-folder-expanded", JSON.stringify(folderExpanded)); } catch (err) {}
         render();
         return;
@@ -542,6 +590,39 @@ $("#search").oninput = function () { state.search = this.value.trim().toLowerCas
 $("#page-prev").onclick = function () { if (state.page > 1) { state.page--; render(); } };
 $("#page-next").onclick = function () { state.page++; render(); };
 $("#page-size").onchange = function () { state.pageSize = +this.value; state.page = 1; render(); };
+/* Detail height drag + collapse: old theme EasyUI layout south region
+   split:true,collapsed:true (index.html attribute layout), persisted. */
+(function () {
+  var detail = $("#detail"), split = $("#detail-split"), toggle = $("#detail-toggle");
+  var MIN = 80, MAX = 600;
+  var savedH = parseInt(localStorage.getItem("trwc-detail-height") || "", 10);
+  if (savedH >= MIN && savedH <= MAX) detail.style.height = savedH + "px";
+  function applyCollapsed(c) {
+    detail.classList.toggle("collapsed", c);
+    toggle.textContent = c ? "▲" : "▼";
+    try { localStorage.setItem("trwc-detail-collapsed", c ? "1" : "0"); } catch (e) {}
+  }
+  applyCollapsed(localStorage.getItem("trwc-detail-collapsed") === "1");
+  toggle.onclick = function () { applyCollapsed(!detail.classList.contains("collapsed")); };
+  split.addEventListener("mousedown", function (e) {
+    e.preventDefault();
+    if (detail.classList.contains("collapsed")) applyCollapsed(false);
+    var y0 = e.clientY, h0 = detail.offsetHeight;
+    document.body.classList.add("dragging-y");
+    function move(ev) {
+      var h = Math.min(MAX, Math.max(MIN, h0 + (y0 - ev.clientY)));
+      detail.style.height = h + "px";
+    }
+    function up() {
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("mouseup", up);
+      document.body.classList.remove("dragging-y");
+      try { localStorage.setItem("trwc-detail-height", String(detail.offsetHeight)); } catch (err) {}
+    }
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mouseup", up);
+  });
+})();
 document.querySelectorAll("#detail-tabs button").forEach(function (b) {
   b.onclick = function () { state.detailTab = b.dataset.tab; state._detailCache = null; renderDetail(); };
 });

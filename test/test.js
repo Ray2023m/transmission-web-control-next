@@ -166,6 +166,20 @@ server.listen(0, async () => {
        !/"(torrent|session|queue|free|port|blocklist)-[a-z]/.test(wire) &&
        !/"[a-z]+-[a-z]+":/.test(wire.replace(/"[^"]*:[^"]*"/g, '""')));
     ok("no camelCase field on wire", !/"(uploadRatio|activityDate|errorString|trackerStats|downloadDir|hashString)"/.test(wire));
+    // left nav replica: old-theme icons/tree lines/blue selection/free space/drag split
+    const fs2 = require("fs"), path2 = require("path");
+    const navHtml = fs2.readFileSync(path2.join(__dirname, "../web/index.html"), "utf8");
+    const navCss = fs2.readFileSync(path2.join(__dirname, "../web/style.css"), "utf8");
+    const appjs = fs2.readFileSync(path2.join(__dirname, "../web/app.js"), "utf8");
+    ok("nav head + split handle", navHtml.includes("nav-head") && navHtml.includes('id="left-split"'));
+    ok("statistics group last", navHtml.indexOf('data-group="statistics"') > navHtml.indexOf('data-group="labels"'));
+    ok("iconfont + tree sprite embedded", navCss.includes("@font-face") && navCss.includes("data:font/woff;base64") && navCss.includes("data:image/png;base64"));
+    ok("selected row blue", navCss.includes(".nav-item.on{background:#3399ff;color:#fff}"));
+    ok("status icons mapped", ["tr-icon-home","tr-icon-download","tr-icon-pause2","tr-icon-upload","tr-icon-data-check","tr-icon-actively","tr-icon-errors","tr-icon-warning"].every(c => appjs.includes(c) && navCss.includes("." + c + ":before")));
+    ok("free space right-aligned in nav", appjs.includes('class="free"') && navCss.includes(".nav-item .free{margin-left:auto"));
+    ok("left width drag persisted with bounds", appjs.includes("trwc-left-width") && appjs.includes("MIN = 160") && appjs.includes("MAX = 560"));
+    ok("detail split + toggle", navHtml.includes('id="detail-split"') && navHtml.includes('id="detail-toggle"'));
+    ok("detail height/collapse persisted with bounds", appjs.includes("trwc-detail-height") && appjs.includes("trwc-detail-collapsed") && navCss.includes("#detail.collapsed #detail-body{display:none}"));
     console.log("\n--- sample wire requests ---");
     requests.slice(0, 4).forEach(r => console.log(JSON.stringify(r)));
     console.log(`\nALL ${pass} TESTS PASS`);

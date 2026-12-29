@@ -36,16 +36,18 @@
 </header>
 <div id="main">
   <nav id="left">
-    <div class="nav-group" id="nav-status"></div>
-    <div class="nav-title" data-group="folders"><span class="nav-arrow"></span>下载目录</div>
-    <div class="nav-group" id="nav-folders"></div>
-    <div class="nav-title" data-group="trackers"><span class="nav-arrow"></span>Tracker</div>
-    <div class="nav-group" id="nav-trackers"></div>
-    <div class="nav-title" data-group="labels"><span class="nav-arrow"></span>标签</div>
-    <div class="nav-group" id="nav-labels"></div>
-    <div class="nav-title" data-group="statistics"><span class="nav-arrow"></span>数据统计</div>
-    <div class="nav-group" id="nav-statistics"></div>
+    <div class="nav-head">导航</div>
+    <div class="nav-group tree" id="nav-status"></div>
+    <div class="nav-title" data-group="trackers"><span class="t-hit"></span><i class="iconfont tr-icon-servers"></i>服务器分布</div>
+    <div class="nav-group tree" id="nav-trackers"></div>
+    <div class="nav-title" data-group="folders"><span class="t-hit"></span><i class="iconfont tr-icon-folder"></i>数据目录</div>
+    <div class="nav-group tree" id="nav-folders"></div>
+    <div class="nav-title" data-group="labels"><span class="t-hit"></span><i class="iconfont tr-icon-labels"></i>标签</div>
+    <div class="nav-group tree" id="nav-labels"></div>
+    <div class="nav-title" data-group="statistics"><span class="t-hit"></span><i class="iconfont tr-icon-shuju"></i>数据统计</div>
+    <div class="nav-group tree" id="nav-statistics"></div>
   </nav>
+  <div id="left-split" title="拖动调整左栏宽度"></div>
   <section id="content">
     <div id="list-wrap">
       <table id="torrent-table">
@@ -60,13 +62,14 @@
       <label>每页 <select id="page-size"><option>50</option><option selected>100</option><option>200</option></select></label>
       <span id="sel-info"></span>
     </div>
+    <div id="detail-split" title="拖动调整详情区高度"></div>
     <div id="detail">
       <div id="detail-tabs">
         <button data-tab="general" class="on">常规</button>
         <button data-tab="files">文件</button>
         <button data-tab="peers">用户</button>
         <button data-tab="trackers">服务器</button>
-        <span id="detail-name"></span>
+        <span id="detail-name"></span><button id="detail-toggle" title="折叠/展开详情区">▼</button>
       </div>
       <div id="detail-body">选中一个种子查看详情</div>
     </div>
