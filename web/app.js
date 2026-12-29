@@ -110,6 +110,8 @@ try {
 } catch (e) {}
 function renderStatistics(r) {
   state._stats = r;
+  /* Old formatSize(0) shows "0.00" (no unit) in statistics. */
+  function statSize(v) { return v === 0 ? "0.00" : F.size(v); }
   function block(key, title, st) {
     st = st || {};
     var collapsed = !!statCollapsed[key];
@@ -125,11 +127,11 @@ function renderStatistics(r) {
       '<span class="t-indent t-line"></span><span class="t-hit' + (collapsed ? "" : " open") + ' last"></span>' +
       '<i class="iconfont tr-icon-folder"></i>' + title + "</div>" +
       '<div class="stat-rows" data-stat-rows="' + key + '"' + (collapsed ? ' style="display:none"' : "") + ">" +
-      row("已上传:", F.size(st.uploaded_bytes)) +
-      row("已下载:", F.size(st.downloaded_bytes)) +
-      row("已添加文件:", st.files_added == null ? "-" : st.files_added) +
-      row("会话次数:", st.session_count == null ? "-" : st.session_count) +
-      row("活动时间:", F.duration(st.seconds_active), true) + "</div>";
+      row("已上传：", statSize(st.uploaded_bytes)) +
+      row("已下载：", statSize(st.downloaded_bytes)) +
+      row("已添加文件：", st.files_added == null ? "-" : st.files_added) +
+      row("会话次数：", st.session_count == null ? "-" : st.session_count) +
+      row("活动时间：", F.duration(st.seconds_active), true) + "</div>";
   }
   $("#nav-statistics").innerHTML =
     block("cumulative", "累计", r.cumulative_stats) + block("current", "当前会话", r.current_stats);
@@ -920,7 +922,7 @@ $("#page-size").onchange = function () { state.pageSize = +this.value; state.pag
   if (savedH >= MIN && savedH <= MAX) detail.style.height = savedH + "px";
   function applyCollapsed(c) {
     detail.classList.toggle("collapsed", c);
-    toggle.textContent = c ? "▲" : "▼";
+    toggle.classList.toggle("up", c);
     try { localStorage.setItem("trwc-detail-collapsed", c ? "1" : "0"); } catch (e) {}
   }
   applyCollapsed(localStorage.getItem("trwc-detail-collapsed") === "1");

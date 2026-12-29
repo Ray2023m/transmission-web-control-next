@@ -271,6 +271,8 @@ server.listen(0, async () => {
     ok("total speed summed per torrent official", appjs.includes("sumDown += t.rate_download") && !appjs.includes("r.download_speed"));
     ok("complete size column old口径", appjs.includes('label: "已完成"') && appjs.includes("t._complete = Math.max(0"));
     ok("left nav no horizontal clipping", navCss.includes("overflow-x:hidden") && navCss.includes(".nav-item .nm{flex:1;min-width:0"));
+    ok("statistics old-theme labels/duration/zero", appjs.includes('row("已上传：", statSize') && appjs.includes('v === 0 ? "0.00"') && F.duration(541*86400+22*3600+6*60+8) === "541d 22h 6m 8s" && F.duration(3600+55*60+9) === "1h 55m 9s" && F.duration(0) === "");
+    ok("detail toggle old EasyUI sprite", navCss.includes("#detail-toggle.up{background-position:-16px -16px}") && appjs.includes('toggle.classList.toggle("up", c)') && !navHtml.includes('id="detail-toggle" title="折叠/展开详情区">▼'));
     console.log("\n--- sample wire requests ---");
     requests.slice(0, 4).forEach(r => console.log(JSON.stringify(r)));
     console.log(`\nALL ${pass} TESTS PASS`);

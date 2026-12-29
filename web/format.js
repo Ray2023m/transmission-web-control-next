@@ -49,7 +49,13 @@
     if (sec == null || isNaN(sec) || sec < 0) return "-";
     var d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600),
         m = Math.floor(sec % 3600 / 60), s = Math.floor(sec % 60);
-    return d + "d " + h + "h " + m + "m " + s + "s";
+    /* Old getTotalTime omits zero components (no "0d"). */
+    var parts = [];
+    if (d) parts.push(d + "d");
+    if (h) parts.push(h + "h");
+    if (m) parts.push(m + "m");
+    if (s) parts.push(s + "s");
+    return parts.join(" ");
   }
   /* Old theme folders grouping (transmission.torrents.js splitid +
      system.js appendFolder): downloadDir is split into path segments and
