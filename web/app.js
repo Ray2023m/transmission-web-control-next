@@ -1028,12 +1028,16 @@ $("#trackers-ok").onclick = function () {
    equal to the old value, grouped torrents by trackerStats index and
    wrote via the deprecated torrent-set trackerReplace [index, url] --
    a domain fragment never matched, and a different index per torrent
-   replaced the wrong tracker. Here rules are multi-line "old|new"
-   literal substring replaces (MoviePilot TrackerEditor format), applied
-   to each torrent's own tracker_list and written back per torrent via
-   torrent_set tracker_list (rpc-spec §3.2). Torrents with no hit are
-   never written back; counts are per torrent and per announce line. */
-var TR_RULES_KEY = "trwc-tracker-rules";
+   replaced the wrong tracker. Here old/new are separate fields and the
+   replace is a literal substring replace (MoviePilot TrackerEditor
+   logic), applied to each torrent's own tracker_list and written back
+   per torrent via torrent_set tracker_list (rpc-spec §3.2). The
+   格式化 buttons reduce a pasted tracker URL to its host (port kept).
+   Torrents with no hit are never written back; counts are per torrent
+   and per announce line. */
+var TR_OLD_KEY = "trwc-tracker-replace-old";
+var TR_NEW_KEY = "trwc-tracker-replace-new";
+var TR_RULES_KEY = "trwc-tracker-rules"; // legacy multi-line rules, migrated on open
 function trScope() {
   var el = document.querySelector('input[name="tr-scope"]:checked');
   return el ? el.value : "selected";
@@ -1060,7 +1064,21 @@ function trScopeInfo() {
 }
 function openTrackerReplace(scope, singleId) {
   state._trSingleId = singleId || null;
-  try { $("#tr-rules").value = localStorage.getItem(TR_RULES_KEY) || ""; } catch (e) {}
+  try {
+    var oldV = localStorage.getItem(TR_OLD_KEY), newV = localStorage.getItem(TR_NEW_KEY);
+    if (oldV === null && newV === null) {
+      // migrate the first legacy "old|new" rule into the two fields
+      var legacy = (localStorage.getItem(TR_RULES_KEY) || "").split(/\r?\n/)
+        .map(function (l) { return l.trim(); })
+        .filter(function (l) { return l && l.charAt(0) !== "#" && l.indexOf("|") > 0; })[0];
+      if (legacy) {
+        var at = legacy.indexOf("|");
+        oldV = legacy.slice(0, at).trim(); newV = legacy.slice(at + 1).trim();
+      }
+    }
+    $("#tr-old").value = oldV || "";
+    $("#tr-new").value = newV || "";
+  } catch (e) {}
   document.querySelectorAll('input[name="tr-scope"]').forEach(function (r) {
     r.checked = r.value === scope;
   });
@@ -1068,20 +1086,21 @@ function openTrackerReplace(scope, singleId) {
   trResetPreview("");
   openDlg("#dlg-tracker-replace");
 }
-function trReadRules() {
-  var text = $("#tr-rules").value;
-  try { localStorage.setItem(TR_RULES_KEY, text); } catch (e) {}
-  return F.parseTrackerRules(text);
+function trReadRule() {
+  var from = $("#tr-old").value.trim(), to = $("#tr-new").value.trim();
+  try {
+    localStorage.setItem(TR_OLD_KEY, from);
+    localStorage.setItem(TR_NEW_KEY, to);
+  } catch (e) {}
+  if (!from) return { error: "请填写旧 Tracker。" };
+  if (!to) return { error: "请填写新 Tracker。" };
+  if (from === to) return { error: "旧 Tracker 与新 Tracker 相同，无需替换。" };
+  return { rules: [{ from: from, to: to }] };
 }
 function previewTrackerReplace() {
-  var parsed = trReadRules();
-  if (parsed.errors.length) {
-    trResetPreview("规则第 " + parsed.errors.join("、") +
-      " 行格式错误：每行「原文本|新文本」，原文本不能为空且不能与新文本相同。");
-    return Promise.resolve(null);
-  }
-  if (!parsed.rules.length) {
-    trResetPreview("请先填写替换规则，每行一条：原文本|新文本。");
+  var parsed = trReadRule();
+  if (parsed.error) {
+    trResetPreview(parsed.error);
     return Promise.resolve(null);
   }
   var scope = trScope(), ids = trScopeIds(scope);
@@ -1152,7 +1171,19 @@ function execTrackerReplace() {
 }
 $("#tr-preview-btn").onclick = function () { previewTrackerReplace(); };
 $("#tr-exec").onclick = function () { execTrackerReplace(); };
-$("#tr-rules").addEventListener("input", function () { trResetPreview(""); });
+["#tr-old", "#tr-new"].forEach(function (sel) {
+  $(sel).addEventListener("input", function () { trResetPreview(""); });
+});
+document.querySelectorAll(".tr-format").forEach(function (btn) {
+  btn.onclick = function () {
+    var input = document.getElementById(btn.dataset.target);
+    var host = F.trackerHost(input.value);
+    if (!host) { toast("无法提取域名，请检查 Tracker 地址"); return; }
+    input.value = host;
+    trResetPreview("");
+    input.focus();
+  };
+});
 document.querySelectorAll('input[name="tr-scope"]').forEach(function (r) {
   r.addEventListener("change", function () { trScopeInfo(); trResetPreview(""); });
 });

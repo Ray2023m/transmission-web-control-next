@@ -161,25 +161,20 @@
     if (!t.uploaded_ever && !t.downloaded_ever) return -1;
     return t.upload_ratio;
   }
-  /* Tracker replace rules, one per line: "old|new" (MoviePilot
-     TrackerEditor format). Unlike the old theme, which only replaced a
-     tracker whose announce URL was EXACTLY equal to the old value (so a
-     domain fragment never matched), replacement here is a literal
-     substring replace, so "old.example|new.example" keeps the path and
-     passkey. Blank lines and #-comments are ignored; a line without "|"
-     or with an empty old side is reported as an error, never executed. */
-  function parseTrackerRules(text) {
-    var rules = [], errors = [];
-    String(text || "").split(/\r?\n/).forEach(function (line, i) {
-      var t = line.trim();
-      if (!t || t.charAt(0) === "#") return;
-      var at = t.indexOf("|");
-      if (at < 0) { errors.push(i + 1); return; }
-      var from = t.slice(0, at).trim(), to = t.slice(at + 1).trim();
-      if (!from || from === to) { errors.push(i + 1); return; }
-      rules.push({ from: from, to: to });
-    });
-    return { rules: rules, errors: errors };
+  /* Format a pasted tracker down to its host (domain/IP, port kept):
+     "https://tracker.example.com/announce.php?passkey=xxx" becomes
+     "tracker.example.com", "udp://tracker.example.com:6969/announce"
+     keeps ":6969". Scheme, userinfo, path, query and fragment are
+     dropped. Returns "" when no host can be extracted. */
+  function trackerHost(text) {
+    var t = String(text || "").trim().split(/\s+/)[0] || "";
+    if (!t || (t.charAt(0) === "/" && t.charAt(1) !== "/")) return "";
+    try {
+      var u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t
+        : "https://" + t.replace(/^\/\//, ""));
+      if (!u.hostname) return "";
+      return u.hostname + (u.port ? ":" + u.port : "");
+    } catch (e) { return ""; }
   }
   /* Apply rules to a tracker_list string (rpc-spec §3.2: one announce
      URL per line, blank line between tiers). Blank tier lines are kept
@@ -201,5 +196,5 @@
     }).join("\n");
     return { list: out, hits: hits, examples: examples };
   }
-  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch, mergeTorrents: mergeTorrents, warning: torrentWarning, trackerName: trackerName, peerCounts: peerCounts, remaining: remaining, ratioOf: ratioOf, parseTrackerRules: parseTrackerRules, applyTrackerRules: applyTrackerRules };
+  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch, mergeTorrents: mergeTorrents, warning: torrentWarning, trackerName: trackerName, peerCounts: peerCounts, remaining: remaining, ratioOf: ratioOf, trackerHost: trackerHost, applyTrackerRules: applyTrackerRules };
 })(typeof window !== "undefined" ? window : globalThis);

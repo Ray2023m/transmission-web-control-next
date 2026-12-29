@@ -78,6 +78,10 @@ dialog label.chk{display:flex;gap:6px;align-items:center}
 .dlg-btns button.danger{color:red}
 .dlg-btns .spacer{flex:1}
 dialog .dlg-tip{margin:8px 16px;color:#666}
+#dlg-tracker-replace .tr-field{display:flex;gap:8px;align-items:center;margin-top:3px}
+#dlg-tracker-replace .tr-field input{flex:1;min-width:0;margin-top:0}
+#dlg-tracker-replace .tr-format{flex:none;color:#444;padding:4px 12px;border:1px solid #bbb;background:linear-gradient(to bottom,#ffffff 0,#eeeeee 100%);border-radius:5px;cursor:pointer}
+#dlg-tracker-replace .tr-format:hover{background:#eaf2ff}
 #dlg-tracker-replace .tr-scope{display:flex;gap:14px;align-items:center;margin:4px 16px 8px;color:#444}
 #dlg-tracker-replace .tr-scope label.chk{margin:0}
 #tr-scope-info{color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

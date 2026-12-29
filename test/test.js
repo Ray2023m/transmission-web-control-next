@@ -286,30 +286,43 @@ server.listen(0, async () => {
     ok("peer country flag online lookup cached paced private-skip", appjs.includes("free.freeipapi.com/api/v1/json/") && appjs.includes('GEO_KEY = "trwc-geo"') && appjs.includes("30 * 864e5") && appjs.includes("geoLast + 1100") && appjs.includes("isPrivateIp(ip)") && appjs.includes("data-geo-ip") && appjs.includes("flagEmoji"));
     ok("peer country own column, address plain IP, widths draggable", appjs.includes('{ key: "country", w: 76, label: "国家"') && appjs.includes('data-peer-key') && appjs.includes("trwc-peer-col-widths") && appjs.includes("bindPeerCols()") && appjs.includes("peer-table") && !appjs.includes('geoLabel(p.address) + "</span>" + esc(p.address)') && navCss.includes("table.peer-table{table-layout:fixed"));
     // tracker replace: old theme only matched announce EXACTLY and wrote
-    // via deprecated trackerReplace[index]; new logic is literal substring
-    // rules "old|new" on tracker_list, tier blank lines preserved
-    const parsed = F.parseTrackerRules("tracker.example.com|new.example.com\n# comment\n\nbadline\n|empty\nsame|same");
-    ok("tracker rules parse + errors", parsed.rules.length === 1 && parsed.errors.join() === "4,5,6");
+    // via deprecated trackerReplace[index]; new logic is a literal
+    // substring replace from separate old/new fields on tracker_list,
+    // tier blank lines preserved; 格式化 reduces a URL to its host
+    ok("tracker format keeps only host, port preserved",
+       F.trackerHost("https://tracker.example.com/announce.php?passkey=xxx") === "tracker.example.com" &&
+       F.trackerHost("udp://tracker.example.com:6969/announce") === "tracker.example.com:6969" &&
+       F.trackerHost("tracker.example.com:8080/announce?passkey=xxx") === "tracker.example.com:8080" &&
+       F.trackerHost("https://user:pass@tracker.example.com/announce") === "tracker.example.com" &&
+       F.trackerHost("tracker.example.com") === "tracker.example.com" &&
+       F.trackerHost("") === "" && F.trackerHost("/announce") === "");
+    const rule = [{ from: "tracker.example.com", to: "new.example.com" }];
     const applied = F.applyTrackerRules(
       "https://tracker.example.com/announce?passkey=aaa\n\nhttps://other.example.org/announce",
-      parsed.rules);
+      rule);
     ok("tracker replace substring keeps passkey + tier blank",
        applied.hits === 1 &&
        applied.list === "https://new.example.com/announce?passkey=aaa\n\nhttps://other.example.org/announce");
-    const noHit = F.applyTrackerRules("https://x.example/announce", parsed.rules);
+    const noHit = F.applyTrackerRules("https://x.example/announce", rule);
     ok("tracker replace no hit unchanged (not written back)",
        noHit.hits === 0 && noHit.list === "https://x.example/announce");
     const multi = F.applyTrackerRules("https://a.example/a.example/announce",
-      F.parseTrackerRules("a.example|b.example").rules);
+      [{ from: "a.example", to: "b.example" }]);
     ok("tracker replace all occurrences in line", multi.hits === 1 && multi.list === "https://b.example/b.example/announce");
-    ok("tracker replace dialog: toolbar button + scopes + preview/exec",
+    ok("tracker replace dialog: old/new fields + format buttons + scopes",
        navHtml.includes('data-act="tracker-replace"') && navHtml.includes("替换 Tracker") &&
        navHtml.includes('id="dlg-tracker-replace"') && navHtml.includes("替换 Tracker 地址") &&
-       navHtml.includes('id="tr-rules"') && navHtml.includes('name="tr-scope"') &&
+       navHtml.includes('id="tr-old"') && navHtml.includes('id="tr-new"') &&
+       !navHtml.includes('id="tr-rules"') &&
+       (navHtml.match(/class="tr-format"/g) || []).length === 2 &&
+       navHtml.includes('data-target="tr-old"') && navHtml.includes('data-target="tr-new"') &&
+       navHtml.includes('name="tr-scope"') &&
        ["single","selected","all"].every(v => navHtml.includes('value="' + v + '"')) &&
        navHtml.includes('id="tr-preview-btn"') && navHtml.includes('id="tr-exec"') &&
        appjs.includes("openTrackerReplace") && appjs.includes("previewTrackerReplace") &&
-       appjs.includes("execTrackerReplace") && appjs.includes('TR_RULES_KEY = "trwc-tracker-rules"'));
+       appjs.includes("execTrackerReplace") && appjs.includes("F.trackerHost(input.value)") &&
+       appjs.includes('TR_OLD_KEY = "trwc-tracker-replace-old"') &&
+       navCss.includes("#dlg-tracker-replace .tr-field{display:flex"));
     ok("tracker replace ctx + detail entries, per-torrent tracker_list write",
        appjs.includes('["tracker-replace", "替换 Tracker"]') &&
        appjs.includes('id="tracker-replace-open"') &&
