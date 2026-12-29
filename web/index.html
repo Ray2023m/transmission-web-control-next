@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Transmission WEB 控制器（新协议重写版）</title>
-<link rel="stylesheet" href="style.css?v=20261229-peercountry">
+<link rel="stylesheet" href="style.css?v=20261229-trackerreplace">
 </head>
 <body>
 <header id="topbar">
@@ -18,6 +18,7 @@
     <button data-act="remove" title="删除选中">✕ 删除</button>
     <button data-act="verify" title="重新校验">校验</button>
     <button data-act="reannounce" title="重新汇报 Tracker">汇报</button>
+    <button data-act="tracker-replace" title="替换 Tracker 地址">替换 Tracker</button>
     <button data-act="rename" title="重命名">重命名</button>
     <button data-act="location" title="更改下载目录">改目录</button>
     <button data-act="start-all">全部开始</button>
@@ -165,9 +166,33 @@
   </form>
 </dialog>
 
+<!-- 替换 Tracker：界面参考旧主题 dialog-system-replaceTracker（标题
+     「替换 Tracker 地址」、原/新 Tracker、提示语），规则改为多行
+     「原文本|新文本」子串替换（旧版只做 announce 全等匹配，填域名
+     片段永远未找到；且旧版走已弃用的 trackerReplace 索引替换）。 -->
+<dialog id="dlg-tracker-replace">
+  <form method="dialog"><h3>替换 Tracker 地址</h3>
+    <p class="dlg-tip">查找范围内的 Tracker，包含原文本则替换为新文本（子串替换，保留路径与 passkey）。每行一条规则，中间以 | 分隔。</p>
+    <label>原 Tracker | 新 Tracker<textarea id="tr-rules" rows="5" placeholder="old.example.com|new.example.com"></textarea></label>
+    <div class="tr-scope">
+      <label class="chk"><input type="radio" name="tr-scope" value="single"> 单个</label>
+      <label class="chk"><input type="radio" name="tr-scope" value="selected"> 选中</label>
+      <label class="chk"><input type="radio" name="tr-scope" value="all"> 全部</label>
+      <span id="tr-scope-info"></span>
+    </div>
+    <div id="tr-preview"></div>
+    <div class="dlg-btns">
+      <button type="button" id="tr-preview-btn">预览</button>
+      <span class="spacer"></span>
+      <button value="cancel">取消</button>
+      <button type="button" id="tr-exec" disabled>执行替换</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="toast"></div>
-<script src="rpc.js?v=20261229-peercountry"></script>
-<script src="format.js?v=20261229-peercountry"></script>
-<script src="app.js?v=20261229-peercountry"></script>
+<script src="rpc.js?v=20261229-trackerreplace"></script>
+<script src="format.js?v=20261229-trackerreplace"></script>
+<script src="app.js?v=20261229-trackerreplace"></script>
 </body>
 </html>

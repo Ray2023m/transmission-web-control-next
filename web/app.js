@@ -714,7 +714,8 @@ function renderDetail(fetchMore) {
     } else {
       state._trackerList = d.tracker_list || "";
       html = '<div class="tracker-tools"><button id="tracker-add">添加</button>' +
-        '<button id="tracker-edit">编辑</button><button id="tracker-remove">删除选中行</button></div>' +
+        '<button id="tracker-edit">编辑</button><button id="tracker-remove">删除选中行</button>' +
+        '<button id="tracker-replace-open">替换 Tracker</button></div>' +
         "<table><tr><th></th><th>Tracker</th><th class=ctr>状态</th><th class=ctr>种子</th><th class=ctr>下载</th><th>上次汇报</th><th>结果</th></tr>" +
         (d.tracker_stats || []).map(function (s) {
           return '<tr><td class=ctr><input type="checkbox" class="tracker-ck" data-announce="' + esc(s.announce) + '"></td><td>' + esc(s.announce) + '</td><td class=ctr>' +
@@ -737,9 +738,11 @@ function saveTrackerList(list) {
 }
 function bindDetail() {
   bindPeerCols();
-  var tAdd = $("#tracker-add"), tEdit = $("#tracker-edit"), tRemove = $("#tracker-remove");
+  var tAdd = $("#tracker-add"), tEdit = $("#tracker-edit"), tRemove = $("#tracker-remove"),
+      tReplace = $("#tracker-replace-open");
   if (tAdd) tAdd.onclick = function () { openTrackerDlg(true); };
   if (tEdit) tEdit.onclick = function () { openTrackerDlg(false); };
+  if (tReplace) tReplace.onclick = function () { openTrackerReplace("single"); };
   if (tRemove) tRemove.onclick = function () {
     var drop = {};
     document.querySelectorAll(".tracker-ck:checked").forEach(function (ck) { drop[ck.dataset.announce] = 1; });
@@ -794,6 +797,7 @@ document.querySelectorAll("#toolbar button[data-act]").forEach(function (btn) {
       if (!ids.length) return toast("请先选择种子");
       $("#loc-dir").value = state.torrents[ids[0]].download_dir || ""; openDlg("#dlg-location");
     }
+    else if (a === "tracker-replace") openTrackerReplace(ids.length ? "selected" : "all");
     else if (a === "config") openConfig();
   };
 });
@@ -937,7 +941,8 @@ function showCtxMenu(x, y) {
     ["queue_move_top", "队列排到最前"], ["queue_move_up", "队列向上移动"],
     ["queue_move_down", "队列向下移动"], ["queue_move_bottom", "队列排到最后"],
     ["copy-magnet", "复制磁力链接到剪切板"], "-",
-    ["labels", "设置用户标签"], ["trackers", "编辑 Tracker"]
+    ["labels", "设置用户标签"], ["trackers", "编辑 Tracker"],
+    ["tracker-replace", "替换 Tracker"]
   ];
   var menu = $("#ctx-menu");
   menu.innerHTML = items.map(function (it) {
@@ -974,6 +979,9 @@ function ctxAction(a, ids) {
   else if (a === "labels") {
     $("#labels-text").value = (t.labels || []).join(", ");
     openDlg("#dlg-labels");
+  }
+  else if (a === "tracker-replace") {
+    openTrackerReplace(ids.length > 1 ? "selected" : "single", ids[0]);
   }
   else if (a === "trackers") {
     state.detailId = ids[0]; state.detailTab = "trackers"; state._detailCache = null;
@@ -1012,6 +1020,142 @@ $("#trackers-ok").onclick = function () {
   }
   saveTrackerList(text);
 };
+
+/* ---------- tracker replace (single / selected / all) ----------
+   Interface follows the old theme dialog-system-replaceTracker
+   (title 替换 Tracker 地址, 原/新 Tracker, tip), but the logic is fixed:
+   the old searchAndReplaceTrackers only matched announce URLs EXACTLY
+   equal to the old value, grouped torrents by trackerStats index and
+   wrote via the deprecated torrent-set trackerReplace [index, url] --
+   a domain fragment never matched, and a different index per torrent
+   replaced the wrong tracker. Here rules are multi-line "old|new"
+   literal substring replaces (MoviePilot TrackerEditor format), applied
+   to each torrent's own tracker_list and written back per torrent via
+   torrent_set tracker_list (rpc-spec §3.2). Torrents with no hit are
+   never written back; counts are per torrent and per announce line. */
+var TR_RULES_KEY = "trwc-tracker-rules";
+function trScope() {
+  var el = document.querySelector('input[name="tr-scope"]:checked');
+  return el ? el.value : "selected";
+}
+function trScopeIds(scope) {
+  if (scope === "all") return null; // null = every torrent (no ids filter)
+  if (scope === "single") {
+    var id = state._trSingleId || state.detailId || selectedIds()[0];
+    return id ? [id] : [];
+  }
+  return selectedIds();
+}
+function trResetPreview(msg) {
+  state._trPlan = null;
+  $("#tr-exec").disabled = true;
+  $("#tr-preview").textContent = msg || "";
+}
+function trScopeInfo() {
+  var sel = selectedIds().length, total = Object.keys(state.torrents).length;
+  var single = state._trSingleId || state.detailId || selectedIds()[0];
+  var name = single && state.torrents[single] ? state.torrents[single].name : "未选中";
+  $("#tr-scope-info").textContent =
+    "单个：" + name + " · 选中 " + sel + " 个 · 全部 " + total + " 个";
+}
+function openTrackerReplace(scope, singleId) {
+  state._trSingleId = singleId || null;
+  try { $("#tr-rules").value = localStorage.getItem(TR_RULES_KEY) || ""; } catch (e) {}
+  document.querySelectorAll('input[name="tr-scope"]').forEach(function (r) {
+    r.checked = r.value === scope;
+  });
+  trScopeInfo();
+  trResetPreview("");
+  openDlg("#dlg-tracker-replace");
+}
+function trReadRules() {
+  var text = $("#tr-rules").value;
+  try { localStorage.setItem(TR_RULES_KEY, text); } catch (e) {}
+  return F.parseTrackerRules(text);
+}
+function previewTrackerReplace() {
+  var parsed = trReadRules();
+  if (parsed.errors.length) {
+    trResetPreview("规则第 " + parsed.errors.join("、") +
+      " 行格式错误：每行「原文本|新文本」，原文本不能为空且不能与新文本相同。");
+    return Promise.resolve(null);
+  }
+  if (!parsed.rules.length) {
+    trResetPreview("请先填写替换规则，每行一条：原文本|新文本。");
+    return Promise.resolve(null);
+  }
+  var scope = trScope(), ids = trScopeIds(scope);
+  if (ids && !ids.length) {
+    trResetPreview(scope === "single" ? "请先选中一个种子。" : "没有选中的种子，请先勾选或改选全部。");
+    return Promise.resolve(null);
+  }
+  $("#tr-preview").textContent = "正在扫描…";
+  $("#tr-exec").disabled = true;
+  var params = { fields: ["id", "name", "tracker_list"] };
+  if (ids) params.ids = ids;
+  return rpc("torrent_get", params).then(function (r) {
+    var plan = [], hitLines = 0, examples = [];
+    (r.torrents || []).forEach(function (t) {
+      var res = F.applyTrackerRules(t.tracker_list || "", parsed.rules);
+      if (!res.hits) return; // no hit: never written back
+      plan.push({ id: t.id, name: t.name, list: res.list, hits: res.hits });
+      hitLines += res.hits;
+      res.examples.forEach(function (ex) {
+        if (examples.length < 5) examples.push({ name: t.name, from: ex.from, to: ex.to });
+      });
+    });
+    state._trPlan = plan;
+    var scanned = (r.torrents || []).length;
+    if (!plan.length) {
+      trResetPreview("扫描 " + scanned + " 个种子，未找到符合条件的 Tracker。");
+      state._trPlan = plan;
+      return plan;
+    }
+    $("#tr-preview").innerHTML =
+      "<p>扫描 " + scanned + " 个种子，命中 <b>" + plan.length +
+      "</b> 个种子、<b>" + hitLines + "</b> 条 Tracker。确认后执行：</p>" +
+      examples.map(function (ex) {
+        return '<p class="tr-example">' + esc(ex.name) + "<br>" +
+          esc(ex.from) + " → " + esc(ex.to) + "</p>";
+      }).join("");
+    $("#tr-exec").disabled = false;
+    return plan;
+  }).catch(function (e) {
+    trResetPreview("扫描失败：" + (e && e.message ? e.message : e));
+    return null;
+  });
+}
+function execTrackerReplace() {
+  var plan = state._trPlan;
+  if (!plan || !plan.length) return Promise.resolve(null);
+  state._trPlan = null; // one preview, one execution
+  var btn = $("#tr-exec");
+  btn.disabled = true;
+  var doneTorrents = 0, doneLines = 0, failed = 0, i = 0;
+  function step() {
+    if (i >= plan.length) {
+      var msg = "替换完成：改了 " + doneTorrents + " 个种子、" + doneLines + " 条 Tracker" +
+        (failed ? "，" + failed + " 个失败" : "") + "。";
+      $("#tr-preview").textContent = msg;
+      toast(msg);
+      state._detailCache = null; state.loaded = false; refresh();
+      return { torrents: doneTorrents, lines: doneLines, failed: failed };
+    }
+    var item = plan[i++];
+    $("#tr-preview").textContent = "正在执行 " + i + " / " + plan.length + "…";
+    return rpc("torrent_set", { ids: [item.id], tracker_list: item.list }) // §3.2
+      .then(function () { doneTorrents++; doneLines += item.hits; },
+            function () { failed++; })
+      .then(step);
+  }
+  return Promise.resolve().then(step);
+}
+$("#tr-preview-btn").onclick = function () { previewTrackerReplace(); };
+$("#tr-exec").onclick = function () { execTrackerReplace(); };
+$("#tr-rules").addEventListener("input", function () { trResetPreview(""); });
+document.querySelectorAll('input[name="tr-scope"]').forEach(function (r) {
+  r.addEventListener("change", function () { trScopeInfo(); trResetPreview(""); });
+});
 
 /* ---------- misc wiring ---------- */
 $("#search").oninput = function () { state.search = this.value.trim().toLowerCase(); state.page = 1; render(); };

@@ -161,5 +161,45 @@
     if (!t.uploaded_ever && !t.downloaded_ever) return -1;
     return t.upload_ratio;
   }
-  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch, mergeTorrents: mergeTorrents, warning: torrentWarning, trackerName: trackerName, peerCounts: peerCounts, remaining: remaining, ratioOf: ratioOf };
+  /* Tracker replace rules, one per line: "old|new" (MoviePilot
+     TrackerEditor format). Unlike the old theme, which only replaced a
+     tracker whose announce URL was EXACTLY equal to the old value (so a
+     domain fragment never matched), replacement here is a literal
+     substring replace, so "old.example|new.example" keeps the path and
+     passkey. Blank lines and #-comments are ignored; a line without "|"
+     or with an empty old side is reported as an error, never executed. */
+  function parseTrackerRules(text) {
+    var rules = [], errors = [];
+    String(text || "").split(/\r?\n/).forEach(function (line, i) {
+      var t = line.trim();
+      if (!t || t.charAt(0) === "#") return;
+      var at = t.indexOf("|");
+      if (at < 0) { errors.push(i + 1); return; }
+      var from = t.slice(0, at).trim(), to = t.slice(at + 1).trim();
+      if (!from || from === to) { errors.push(i + 1); return; }
+      rules.push({ from: from, to: to });
+    });
+    return { rules: rules, errors: errors };
+  }
+  /* Apply rules to a tracker_list string (rpc-spec §3.2: one announce
+     URL per line, blank line between tiers). Blank tier lines are kept
+     as-is; hits counts changed announce lines. No hit -> list unchanged,
+     so callers must not write it back. */
+  function applyTrackerRules(list, rules) {
+    var hits = 0, examples = [];
+    var out = String(list || "").split("\n").map(function (line) {
+      if (!line.trim()) return line;
+      var next = line;
+      (rules || []).forEach(function (r) {
+        next = next.split(r.from).join(r.to);
+      });
+      if (next !== line) {
+        hits++;
+        if (examples.length < 3) examples.push({ from: line.trim(), to: next.trim() });
+      }
+      return next;
+    }).join("\n");
+    return { list: out, hits: hits, examples: examples };
+  }
+  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch, mergeTorrents: mergeTorrents, warning: torrentWarning, trackerName: trackerName, peerCounts: peerCounts, remaining: remaining, ratioOf: ratioOf, parseTrackerRules: parseTrackerRules, applyTrackerRules: applyTrackerRules };
 })(typeof window !== "undefined" ? window : globalThis);

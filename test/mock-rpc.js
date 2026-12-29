@@ -19,7 +19,8 @@ const torrents = [
     left_until_done: 0, rate_download: 0, rate_upload: 512000, recheck_progress: 0,
     peers_getting_from_us: 2, peers_sending_to_us: 0, upload_ratio: 0.0149047619047619,
     uploaded_ever: 0, downloaded_ever: 4e9, download_dir: "/downloads", error: 0, error_string: "",
-    done_date: 1700002000, queue_position: 0, activity_date: 0, labels: [], eta: -1 },
+    done_date: 1700002000, queue_position: 0, activity_date: 0, labels: [], eta: -1,
+    tracker_list: "https://tracker.example.com/announce?passkey=aaa\n\nhttps://other.example.org/announce" },
   { id: 2, name: "重复做种的种子", status: 6, hash_string: "bbb", total_size: 1e9, percent_done: 1,
     added_date: 1700100000, tracker_stats: [{ host: "pt.example.com", announce: "https://pt.example.com/announce",
       announce_state: 0, seeder_count: 10, leecher_count: 1,
@@ -29,7 +30,8 @@ const torrents = [
     peers_getting_from_us: 0, peers_sending_to_us: 0, upload_ratio: -2,
     uploaded_ever: 2e9, downloaded_ever: 1e9, download_dir: "/downloads", error: 0,
     error_string: "You cannot seed the same torrent in the same location from more than 1 client.",
-    done_date: 1700102000, queue_position: 1, activity_date: 1700103000, labels: ["pt"], eta: -1 }
+    done_date: 1700102000, queue_position: 1, activity_date: 1700103000, labels: ["pt"], eta: -1,
+    tracker_list: "https://pt.example.com/announce?passkey=bbb" }
 ];
 const session = { version: "4.1.5 (004527f8d1)", rpc_version_semver: "6.0.1", rpc_version: 19,
   download_dir: "/downloads", incomplete_dir: "/downloads/incomplete", config_dir: "/config",

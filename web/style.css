@@ -77,6 +77,14 @@ dialog label.chk{display:flex;gap:6px;align-items:center}
 .dlg-btns button:hover{background:#eaf2ff}
 .dlg-btns button.danger{color:red}
 .dlg-btns .spacer{flex:1}
+dialog .dlg-tip{margin:8px 16px;color:#666}
+#dlg-tracker-replace .tr-scope{display:flex;gap:14px;align-items:center;margin:4px 16px 8px;color:#444}
+#dlg-tracker-replace .tr-scope label.chk{margin:0}
+#tr-scope-info{color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tr-preview{margin:0 16px 10px;color:#333;word-break:break-all}
+#tr-preview p{margin:4px 0}
+#tr-preview .tr-example{color:#666}
+#tr-exec:disabled{color:#aaa;cursor:default;background:#f4f4f4}
 #config-fields{max-height:55vh;overflow:auto}
 .cfg-row{display:grid;grid-template-columns:190px 1fr;gap:8px;align-items:center;margin:5px 0}
 .cfg-row label{margin:0}

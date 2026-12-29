@@ -179,7 +179,7 @@ server.listen(0, async () => {
        !navHtml.includes('id="btn-more"') && !navHtml.includes('id="more-menu"') &&
        !navHtml.includes('id="more-wrap"') && !appjs.includes("hideMoreMenu") &&
        !navCss.includes("#more-menu") &&
-       ["add","start","stop","remove","verify","reannounce","rename","location","start-all","stop-all","alt-speed","config","reload"]
+       ["add","start","stop","remove","verify","reannounce","tracker-replace","rename","location","start-all","stop-all","alt-speed","config","reload"]
          .every(a => navHtml.includes('data-act="' + a + '"')) &&
        navHtml.indexOf('data-act="verify"') > navHtml.indexOf('data-act="remove"') &&
        navHtml.indexOf('data-act="alt-speed"') < navHtml.indexOf('data-act="config"') &&
@@ -285,6 +285,37 @@ server.listen(0, async () => {
     ok("topbar logo left, title above buttons", navCss.includes("#topbar{display:flex;align-items:center;gap:2px 10px") && navCss.includes("#topbar-main{display:flex;flex-direction:column;flex:1 1 auto;min-width:0}") && navHtml.indexOf('id="logo-icon"') < navHtml.indexOf('id="topbar-main"') && navHtml.indexOf('id="title"') > navHtml.indexOf('id="topbar-main"') && navHtml.indexOf('id="toolbar"') > navHtml.indexOf('id="title"') && navHtml.indexOf('data-act="add"') > navHtml.indexOf('id="toolbar"'));
     ok("peer country flag online lookup cached paced private-skip", appjs.includes("free.freeipapi.com/api/v1/json/") && appjs.includes('GEO_KEY = "trwc-geo"') && appjs.includes("30 * 864e5") && appjs.includes("geoLast + 1100") && appjs.includes("isPrivateIp(ip)") && appjs.includes("data-geo-ip") && appjs.includes("flagEmoji"));
     ok("peer country own column, address plain IP, widths draggable", appjs.includes('{ key: "country", w: 76, label: "国家"') && appjs.includes('data-peer-key') && appjs.includes("trwc-peer-col-widths") && appjs.includes("bindPeerCols()") && appjs.includes("peer-table") && !appjs.includes('geoLabel(p.address) + "</span>" + esc(p.address)') && navCss.includes("table.peer-table{table-layout:fixed"));
+    // tracker replace: old theme only matched announce EXACTLY and wrote
+    // via deprecated trackerReplace[index]; new logic is literal substring
+    // rules "old|new" on tracker_list, tier blank lines preserved
+    const parsed = F.parseTrackerRules("tracker.example.com|new.example.com\n# comment\n\nbadline\n|empty\nsame|same");
+    ok("tracker rules parse + errors", parsed.rules.length === 1 && parsed.errors.join() === "4,5,6");
+    const applied = F.applyTrackerRules(
+      "https://tracker.example.com/announce?passkey=aaa\n\nhttps://other.example.org/announce",
+      parsed.rules);
+    ok("tracker replace substring keeps passkey + tier blank",
+       applied.hits === 1 &&
+       applied.list === "https://new.example.com/announce?passkey=aaa\n\nhttps://other.example.org/announce");
+    const noHit = F.applyTrackerRules("https://x.example/announce", parsed.rules);
+    ok("tracker replace no hit unchanged (not written back)",
+       noHit.hits === 0 && noHit.list === "https://x.example/announce");
+    const multi = F.applyTrackerRules("https://a.example/a.example/announce",
+      F.parseTrackerRules("a.example|b.example").rules);
+    ok("tracker replace all occurrences in line", multi.hits === 1 && multi.list === "https://b.example/b.example/announce");
+    ok("tracker replace dialog: toolbar button + scopes + preview/exec",
+       navHtml.includes('data-act="tracker-replace"') && navHtml.includes("替换 Tracker") &&
+       navHtml.includes('id="dlg-tracker-replace"') && navHtml.includes("替换 Tracker 地址") &&
+       navHtml.includes('id="tr-rules"') && navHtml.includes('name="tr-scope"') &&
+       ["single","selected","all"].every(v => navHtml.includes('value="' + v + '"')) &&
+       navHtml.includes('id="tr-preview-btn"') && navHtml.includes('id="tr-exec"') &&
+       appjs.includes("openTrackerReplace") && appjs.includes("previewTrackerReplace") &&
+       appjs.includes("execTrackerReplace") && appjs.includes('TR_RULES_KEY = "trwc-tracker-rules"'));
+    ok("tracker replace ctx + detail entries, per-torrent tracker_list write",
+       appjs.includes('["tracker-replace", "替换 Tracker"]') &&
+       appjs.includes('id="tracker-replace-open"') &&
+       appjs.includes("tracker_list: item.list") &&
+       appjs.includes("if (!res.hits) return; // no hit: never written back"));
+
     console.log("\n--- sample wire requests ---");
     requests.slice(0, 4).forEach(r => console.log(JSON.stringify(r)));
     console.log(`\nALL ${pass} TESTS PASS`);
