@@ -278,7 +278,7 @@ server.listen(0, async () => {
        navHtml.includes('id="btn-about"') && navHtml.includes('id="dlg-about"') &&
        navHtml.includes("ronggang/transmission-web-control") && navHtml.includes("MIT") &&
        navHtml.includes("https://github.com/Ray2023m/transmission-web-control-next") &&
-       navHtml.includes("1.2.1") &&
+       navHtml.includes("1.2.2") &&
        appjs.includes('openDlg("#dlg-about")'));
     ok("fixed 5s refresh, no interval picker, manual reload kept",
        !navHtml.includes("reload-interval") && !navHtml.includes("自动刷新") &&
@@ -408,7 +408,7 @@ server.listen(0, async () => {
        (navHtml.match(/data:image\/png;base64,/g) || []).length >= 2 &&
        navCss.includes("#login-card{position:relative") &&
        navCss.includes("border-radius:28px") &&
-       navHtml.includes("v1.2.1 · AI 驱动开发"));
+       navHtml.includes("v1.2.2 · AI 驱动开发"));
     ok("speed pills + subtitle in topbar",
        navHtml.includes('id="top-down"') && navHtml.includes('id="top-up"') &&
        navHtml.includes('id="subtitle"') &&
