@@ -313,7 +313,33 @@ server.listen(0, async () => {
     ok("detail toggle double chevron at split right, flips up", navHtml.indexOf('id="detail-toggle"') > navHtml.indexOf('id="detail-split"') && navHtml.indexOf('id="detail-toggle"') > navHtml.indexOf('id="detail-tabs"') && (navHtml.match(/<polyline/g) || []).length >= 2 && navCss.includes("#detail-split{position:relative;height:10px") && navCss.includes("#detail-toggle{width:34px;height:26px;flex:none;display:flex;align-items:center;justify-content:center") && navCss.includes("border-radius:999px") && navCss.includes("#detail-toggle.up svg{transform:rotate(180deg)}") && appjs.includes('toggle.classList.toggle("up", c)') && appjs.includes('toggle.addEventListener("pointerdown"'));
     ok("logo icon leftmost in topbar before add button", navHtml.indexOf('id="logo-icon"') > navHtml.indexOf('id="topbar"') && navHtml.indexOf('id="logo-icon"') < navHtml.indexOf('data-act="add"') && navHtml.includes('src="data:image/png;base64,') && navCss.includes("#logo-icon{width:48px;height:48px"));
     ok("preview topbar single row, toolbar row below", navCss.includes("#topbar{display:flex;align-items:center") && navHtml.indexOf('id="logo-icon"') < navHtml.indexOf('id="title"') && navHtml.indexOf('id="toolbar-row"') > navHtml.indexOf('</header>') && navHtml.indexOf('data-act="add"') < navHtml.indexOf('id="toolbar-row"'));
-    ok("peer country flag online lookup cached paced private-skip", appjs.includes("free.freeipapi.com/api/v1/json/") && appjs.includes('GEO_KEY = "trwc-geo"') && appjs.includes("30 * 864e5") && appjs.includes("geoLast + 1100") && appjs.includes("isPrivateIp(ip)") && appjs.includes("data-geo-ip") && appjs.includes("lipis/flag-icons@7.2.3/flags/4x3/") && !appjs.includes("flagcdn.com/40x30/") && appjs.includes("flag-rect") && appjs.includes('CN:"中国"') && appjs.includes("countryName(cc)") && appjs.includes("geoHtml(p.address)"));
+    ok("peer country flag online lookup cached paced private-skip", appjs.includes("free.freeipapi.com/api/v1/json/") && appjs.includes('GEO_KEY = "trwc-geo-v2"') && appjs.includes("30 * 864e5") && appjs.includes("geoLast + 1100") && appjs.includes("isPrivateIp(ip)") && appjs.includes("data-geo-ip") && appjs.includes("lipis/flag-icons@7.2.3/flags/4x3/") && !appjs.includes("flagcdn.com/40x30/") && appjs.includes("flag-rect") && appjs.includes('CN:"中国"') && appjs.includes("countryName(cc)") && appjs.includes("geoHtml(p.address)"));
+    // high-risk fixes: geo off by default + hashed cache, no ?rpc=, tracker host-only storage
+    const rpcjs = require("fs").readFileSync(__dirname + "/../web/rpc.js", "utf8");
+    ok("rpc endpoint fixed same-origin, no ?rpc= override",
+       !rpcjs.includes('get("rpc")') && rpcjs.includes("sameOrigin(endpoint)") &&
+       rpcjs.includes("if (sameOrigin(u)) endpoint = u"));
+    ok("geo lookup explicit opt-in, cache hashed, legacy raw cache purged",
+       appjs.includes('id="geo-toggle"') && appjs.includes("默认关闭，不发送任何 IP") &&
+       appjs.includes('localStorage.getItem("trwc-geo-enabled") === "1"') &&
+       appjs.includes("if (!geoEnabled()) return;") &&
+       appjs.includes("c[geoHash(ip)]") && !appjs.includes("c[ip] =") &&
+       appjs.includes('localStorage.removeItem("trwc-geo")'));
+    ok("tracker rules persist host only, legacy purged",
+       appjs.includes("localStorage.setItem(TR_OLD_KEY, F.trackerHost(from))") &&
+       appjs.includes("localStorage.setItem(TR_NEW_KEY, F.trackerHost(to))") &&
+       appjs.includes("localStorage.removeItem(TR_RULES_KEY)"));
+    ok("maskTracker covers uk/token/secret, path passkey, userinfo",
+       F.maskTracker("https://x.example/announce?uk=abcdefgh1234") ===
+         "https://x.example/announce?uk=abcd••••••" &&
+       F.maskTracker("https://x.example/announce?token=abcdefgh1234&secret=abcdefgh1234") ===
+         "https://x.example/announce?token=abcd••••••&secret=abcd••••••" &&
+       F.maskTracker("https://x.example/announce/0123456789abcdef0123456789abcdef") ===
+         "https://x.example/announce/0123••••••" &&
+       F.maskTracker("https://user:abcdefgh1234@x.example/announce") ===
+         "https://user:abcd••••••@x.example/announce" &&
+       F.maskTracker("https://x.example/announce.php") ===
+         "https://x.example/announce.php");
     ok("peer country own column, address plain IP, widths draggable", appjs.includes('{ key: "country", w: 118, label: "国家"') && appjs.includes('data-peer-key') && appjs.includes("trwc-peer-col-widths-v2") && appjs.includes("bindPeerCols()") && appjs.includes("peer-table") && !appjs.includes('geoHtml(p.address) + "</span>" + esc(p.address)') && navCss.includes("table.peer-table{table-layout:fixed"));
     // tracker replace: old theme only matched announce EXACTLY and wrote
     // via deprecated trackerReplace[index]; new logic is a literal

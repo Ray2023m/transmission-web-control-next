@@ -268,6 +268,9 @@ html[data-theme="light"] #tr-preview .tr-hit b{color:#5C7A08}
 #ctx-menu .ctx-item:hover{background:var(--accent);color:var(--on-accent);font-weight:700}
 #ctx-menu .ctx-sep{border-top:1px solid var(--line);margin:5px 4px}
 #detail-body .tracker-tools{margin-bottom:9px;display:flex;gap:8px}
+#detail-body .geo-tools{margin-bottom:9px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#detail-body .geo-tools label{display:flex;align-items:center;gap:6px;cursor:pointer}
+#detail-body .geo-tools span{color:var(--muted);font-size:11px}
 #detail-body .tracker-tools button{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:6px 15px;cursor:pointer}
 #toast{position:fixed;bottom:52px;left:50%;transform:translateX(-50%);background:var(--panel3);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:9px 22px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:80vw;box-shadow:var(--shadow);z-index:1100}
 #toast.show{opacity:1}

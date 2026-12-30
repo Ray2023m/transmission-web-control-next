@@ -196,14 +196,23 @@
     }).join("\n");
     return { list: out, hits: hits, examples: examples };
   }
-  /* Mask passkey/authkey in a tracker URL for preview display:
-     keep first 4 chars, hide the rest. Display only; the real
-     tracker_list written back is never masked. */
+  /* Mask tracker secrets for display: passkey/authkey/uk/token/secret
+     query params, userinfo passwords, and long random-looking path
+     segments (e.g. /announce/<passkey>). Keep first 4 chars, hide the
+     rest. Display only; the real tracker_list written back is never
+     masked. */
+  function maskSecret(v) { return v.length > 4 ? v.slice(0, 4) + "••••••" : "••••••"; }
   function maskTracker(text) {
-    return String(text || "").replace(/([?&](?:passkey|authkey)=)([^&#\s]+)/gi,
-      function (m, pre, v) {
-        return pre + (v.length > 4 ? v.slice(0, 4) + "••••••" : "••••••");
-      });
+    return String(text || "")
+      .replace(/([?&](?:passkey|authkey|uk|token|secret)=)([^&#\s]+)/gi,
+        function (m, pre, v) { return pre + maskSecret(v); })
+      .replace(/(\/\/[^:\/@\s]+:)([^@\s]+)(@)/g,
+        function (m, pre, v, at) { return pre + maskSecret(v) + at; })
+      .replace(/\/([A-Za-z0-9_-]{16,})(?=[/?#\s]|$)/g,
+        function (m, seg) {
+          var random = /[0-9]/.test(seg) && /[A-Za-z]/.test(seg) || /^[0-9a-f]{16,}$/i.test(seg);
+          return "/" + (random ? maskSecret(seg) : seg);
+        });
   }
   global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch, mergeTorrents: mergeTorrents, warning: torrentWarning, trackerName: trackerName, peerCounts: peerCounts, remaining: remaining, ratioOf: ratioOf, trackerHost: trackerHost, applyTrackerRules: applyTrackerRules, maskTracker: maskTracker };
 })(typeof window !== "undefined" ? window : globalThis);

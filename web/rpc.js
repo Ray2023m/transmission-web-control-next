@@ -13,9 +13,14 @@
   var nextId = 1;
   var sessionId = "";
   var endpoint = "../rpc";
-  if (typeof location !== "undefined") {
-    var q = new URLSearchParams(location.search).get("rpc");
-    if (q) endpoint = q;
+  /* No ?rpc= override: a crafted link must never redirect requests
+     (which always carry the Basic credentials) to another origin.
+     The endpoint is fixed relative to the page, and setEndpoint only
+     accepts same-origin URLs in the browser. */
+  function sameOrigin(u) {
+    if (typeof location === "undefined" || !location.href) return true; // node tests
+    try { return new URL(u, location.href).origin === location.origin; }
+    catch (e) { return false; }
   }
 
   var AUTH_KEY = "trwc-auth";
@@ -43,6 +48,8 @@
   }
 
   function rpc(method, params) {
+    if (!sameOrigin(endpoint))
+      return Promise.reject(new Error("RPC 地址非同源，已拒绝发送凭据"));
     var body = JSON.stringify({
       jsonrpc: "2.0",
       method: method,
@@ -97,7 +104,7 @@
 
   global.TrRpc = {
     call: rpc,
-    setEndpoint: function (u) { endpoint = u; },
+    setEndpoint: function (u) { if (sameOrigin(u)) endpoint = u; },
     setCredentials: setCredentials,
     clearCredentials: clearCredentials,
     hasCredentials: function () { return !!authToken; },

@@ -567,12 +567,23 @@ function render() {
 function selectedIds() { return Object.keys(state.selected).map(Number); }
 
 
-/* ---------- peer country flags (online lookup) ----------
-   FreeIPAPI free endpoint: no key, HTTPS, IPv4/IPv6; official limit
-   10 requests/10s up to 60/min per visitor IP and per website domain
-   (freeipapi.com/rate-limit). Pace starts >=1.1s apart, max 3 in
-   flight, cache IP->country in localStorage 30 days, fail silently. */
-var GEO_KEY = "trwc-geo", GEO_TTL = 30 * 864e5, geoQueue = [], geoPending = {}, geoActive = 0, geoLast = 0, geoBackoffUntil = 0;
+/* ---------- peer country flags (online lookup, OFF by default) ----------
+   Looking up a peer sends its IP to FreeIPAPI, so it only runs after
+   the user explicitly enables it in the peers tab (remembered in
+   localStorage "trwc-geo-enabled"). FreeIPAPI free endpoint: no key,
+   HTTPS, IPv4/IPv6; official limit 10 requests/10s up to 60/min per
+   visitor IP and per website domain (freeipapi.com/rate-limit). Pace
+   starts >=1.1s apart, max 3 in flight, fail silently. The cache is
+   keyed by a hash of the IP, never the raw IP, and the legacy
+   raw-IP cache ("trwc-geo") is purged on load. */
+var GEO_KEY = "trwc-geo-v2", GEO_TTL = 30 * 864e5, geoQueue = [], geoPending = {}, geoActive = 0, geoLast = 0, geoBackoffUntil = 0;
+try { localStorage.removeItem("trwc-geo"); } catch (e) {}
+function geoEnabled() { try { return localStorage.getItem("trwc-geo-enabled") === "1"; } catch (e) { return false; } }
+function geoHash(ip) {
+  var s = String(ip || ""), h = 0x811c9dc5;
+  for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
+  return "h" + h.toString(16) + "-" + s.length;
+}
 function geoCache() { try { return JSON.parse(localStorage.getItem(GEO_KEY) || "{}"); } catch (e) { return {}; } }
 function geoSave(c) {
   var keys = Object.keys(c);
@@ -580,8 +591,8 @@ function geoSave(c) {
   try { localStorage.setItem(GEO_KEY, JSON.stringify(c)); } catch (e) {}
 }
 function geoCountry(ip) {
-  var e = geoCache()[ip];
-  return e && Date.now() - e.ts < GEO_TTL ? e.c : "";
+  var e = geoCache()[geoHash(ip)];
+  return e && Date.now() - e.ts < GEO_TTL && /^[A-Z]{2}$/.test(e.c || "") ? e.c : "";
 }
 function isPrivateIp(ip) {
   ip = String(ip || "").toLowerCase();
@@ -600,6 +611,7 @@ function countryName(cc) {
   return cc;
 }
 function geoHtml(ip) {
+  if (!geoEnabled()) return "";
   var cc = geoCountry(ip);
   if (!cc) return "";
   return '<span class="geo-cell" title="' + cc + '"><img class="flag-rect" src="https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/flags/4x3/' + cc.toLowerCase() + '.svg" alt="" loading="lazy" onerror="this.style.display=\'none\'">' + countryName(cc) + "</span>";
@@ -615,7 +627,7 @@ function geoPump() {
   }).then(function (d) {
     var cc = d && /^[A-Za-z]{2}$/.test(d.countryCode || "") ? d.countryCode.toUpperCase() : "";
     if (cc) {
-      var c = geoCache(); c[ip] = { c: cc, ts: Date.now() }; geoSave(c);
+      var c = geoCache(); c[geoHash(ip)] = { c: cc, ts: Date.now() }; geoSave(c);
       document.querySelectorAll('[data-geo-ip="' + ip + '"]').forEach(function (el) { el.innerHTML = geoHtml(ip); });
       if (state._detailCache && state._detailCache.tab === "peers") state._detailCache.html = $("#detail-body").innerHTML;
     }
@@ -676,6 +688,7 @@ function bindPeerCols() {
   });
 }
 function geoLookup(peers) {
+  if (!geoEnabled()) return;
   var seen = {};
   (peers || []).forEach(function (p) {
     var ip = p.address;
@@ -741,7 +754,10 @@ function renderDetail(fetchMore) {
             ["低", "正常", "高"][(st.priority || 0) + 1] + "</td></tr>";
         }).join("") + "</table>";
     } else if (state.detailTab === "peers") {
-      html = '<table class="peer-table"><tr>' + PEER_COLS.map(function (c) {
+      html = '<div class="geo-tools"><label><input type="checkbox" id="geo-toggle"' +
+        (geoEnabled() ? " checked" : "") + "> 显示 Peer 国家</label>" +
+        "<span>开启后会把活跃 Peer 的 IP 发送至 FreeIPAPI 查询国家；默认关闭，不发送任何 IP。</span></div>" +
+        '<table class="peer-table"><tr>' + PEER_COLS.map(function (c) {
           return '<th class="' + (c.cls || "") + '" data-peer-key="' + c.key + '" style="width:' + peerColWidth(c) + 'px">' +
             c.label + '<span class="col-resize" title="拖动调整列宽，双击恢复默认"></span></th>';
         }).join("") + "</tr>" +
@@ -758,7 +774,7 @@ function renderDetail(fetchMore) {
         '<button id="tracker-replace-open">替换 Tracker</button></div>' +
         "<table><tr><th></th><th>Tracker</th><th class=ctr>状态</th><th class=ctr>种子</th><th class=ctr>下载</th><th>上次汇报</th><th>结果</th></tr>" +
         (d.tracker_stats || []).map(function (s) {
-          return '<tr><td class=ctr><input type="checkbox" class="tracker-ck" data-announce="' + esc(s.announce) + '"></td><td>' + esc(s.announce) + '</td><td class=ctr>' +
+          return '<tr><td class=ctr><input type="checkbox" class="tracker-ck" data-announce="' + esc(s.announce) + '"></td><td>' + esc(F.maskTracker(s.announce)) + '</td><td class=ctr>' +
             ["未活动", "等待", "排队", "活动"][s.announce_state] + '</td><td class=ctr>' + s.seeder_count +
             '</td><td class=ctr>' + s.leecher_count + "</td><td>" + F.time(s.last_announce_time) +
             "</td><td>" + esc(s.last_announce_result) + "</td></tr>";
@@ -778,6 +794,15 @@ function saveTrackerList(list) {
 }
 function bindDetail() {
   bindPeerCols();
+  var geoToggle = $("#geo-toggle");
+  if (geoToggle) geoToggle.onchange = function () {
+    try {
+      if (geoToggle.checked) localStorage.setItem("trwc-geo-enabled", "1");
+      else localStorage.removeItem("trwc-geo-enabled");
+    } catch (e) {}
+    if (!geoToggle.checked) { geoQueue = []; geoPending = {}; }
+    state._detailCache = null; renderDetail(true);
+  };
   var tAdd = $("#tracker-add"), tEdit = $("#tracker-edit"), tRemove = $("#tracker-remove"),
       tReplace = $("#tracker-replace-open");
   if (tAdd) tAdd.onclick = function () { openTrackerDlg(true); };
@@ -1226,6 +1251,13 @@ function openTrackerReplace(scope, singleId) {
   state._trSingleId = singleId || null;
   try {
     var oldV = localStorage.getItem(TR_OLD_KEY), newV = localStorage.getItem(TR_NEW_KEY);
+    if (oldV !== null || newV !== null) {
+      // sanitize anything stored by older versions: host only, so a
+      // full announce URL (with passkey) never stays in localStorage
+      oldV = F.trackerHost(oldV || ""); newV = F.trackerHost(newV || "");
+      localStorage.setItem(TR_OLD_KEY, oldV);
+      localStorage.setItem(TR_NEW_KEY, newV);
+    }
     if (oldV === null && newV === null) {
       // migrate the first legacy "old|new" rule into the two fields
       var legacy = (localStorage.getItem(TR_RULES_KEY) || "").split(/\r?\n/)
@@ -1233,8 +1265,10 @@ function openTrackerReplace(scope, singleId) {
         .filter(function (l) { return l && l.charAt(0) !== "#" && l.indexOf("|") > 0; })[0];
       if (legacy) {
         var at = legacy.indexOf("|");
-        oldV = legacy.slice(0, at).trim(); newV = legacy.slice(at + 1).trim();
+        oldV = F.trackerHost(legacy.slice(0, at).trim());
+        newV = F.trackerHost(legacy.slice(at + 1).trim());
       }
+      localStorage.removeItem(TR_RULES_KEY); // legacy rules may hold passkeys
     }
     $("#tr-old").value = oldV || "";
     $("#tr-new").value = newV || "";
@@ -1249,8 +1283,11 @@ function openTrackerReplace(scope, singleId) {
 function trReadRule() {
   var from = $("#tr-old").value.trim(), to = $("#tr-new").value.trim();
   try {
-    localStorage.setItem(TR_OLD_KEY, from);
-    localStorage.setItem(TR_NEW_KEY, to);
+    // persist host only: the full text may be an announce URL with a
+    // passkey, which must never land in localStorage. The in-memory
+    // rule below still uses the typed text for this session.
+    localStorage.setItem(TR_OLD_KEY, F.trackerHost(from));
+    localStorage.setItem(TR_NEW_KEY, F.trackerHost(to));
   } catch (e) {}
   if (!from) return { error: "请填写旧 Tracker。" };
   if (!to) return { error: "请填写新 Tracker。" };
