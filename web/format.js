@@ -65,7 +65,10 @@
     return String(p || "").replace(/\\/g, "/").replace(/\/+$/, "");
   }
   function folderTree(dirs) {
-    var root = { name: "", path: "", count: 0, size: 0, children: {} };
+    /* children dictionaries are null-prototype: a path segment named
+       "__proto__" must be an ordinary key, not Object.prototype
+       (which would corrupt counts and break the nav render). */
+    var root = { name: "", path: "", count: 0, size: 0, children: Object.create(null) };
     (dirs || []).forEach(function (entry) {
       var dir = typeof entry === "string" ? entry : entry.dir;
       var size = typeof entry === "string" ? 0 : (entry.size || 0);
@@ -76,7 +79,7 @@
       var node = root;
       parts.forEach(function (part, i) {
         var path = prefix + parts.slice(0, i + 1).join("/");
-        if (!node.children[part]) node.children[part] = { name: part, path: path, count: 0, size: 0, children: {} };
+        if (!node.children[part]) node.children[part] = { name: part, path: path, count: 0, size: 0, children: Object.create(null) };
         node = node.children[part];
         node.count++; node.size += size;
       });
@@ -214,5 +217,24 @@
           return "/" + (random ? maskSecret(seg) : seg);
         });
   }
-  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch, mergeTorrents: mergeTorrents, warning: torrentWarning, trackerName: trackerName, peerCounts: peerCounts, remaining: remaining, ratioOf: ratioOf, trackerHost: trackerHost, applyTrackerRules: applyTrackerRules, maskTracker: maskTracker };
+  /* Validate one numeric session_set field (config dialog). Empty
+     input means "leave unchanged" (skip), never Number("") === 0
+     written back as port/limit 0. seed_ratio_limit is the only
+     fractional field; the rest are integers (rounded). peer_port
+     must be 1-65535, everything else non-negative. Returns
+     {skip:true} | {value:n} | {error:"..."}; callers abort the
+     whole save on error so one bad value cannot fail the batch. */
+  function configNum(key, raw) {
+    var s = String(raw == null ? "" : raw).trim();
+    if (s === "") return { skip: true };
+    var v = Number(s);
+    if (!isFinite(v)) return { error: "不是有效数字" };
+    if (key === "seed_ratio_limit")
+      return v < 0 ? { error: "不能为负数" } : { value: v };
+    v = Math.round(v);
+    if (key === "peer_port")
+      return v < 1 || v > 65535 ? { error: "端口须在 1–65535 之间" } : { value: v };
+    return v < 0 ? { error: "不能为负数" } : { value: v };
+  }
+  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch, mergeTorrents: mergeTorrents, warning: torrentWarning, trackerName: trackerName, peerCounts: peerCounts, remaining: remaining, ratioOf: ratioOf, trackerHost: trackerHost, applyTrackerRules: applyTrackerRules, maskTracker: maskTracker, configNum: configNum };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -42,6 +42,7 @@ button svg,#search-wrap svg{width:16px;height:16px;flex:none;fill:none;stroke:cu
 .top-btn:hover{background:var(--panel3)}
 .top-btn.primary{background:var(--accent);color:var(--on-accent);border-color:transparent;font-weight:700}
 .top-btn.icon-only{width:40px;height:40px;padding:0;justify-content:center;border-radius:50%}
+.top-btn[hidden]{display:none}
 
 /* ---------- 工具行（预览：面板外胶囊按钮 + 右侧分页信息） ---------- */
 #toolbar-row{display:flex;align-items:center;gap:12px;flex:none;padding:0 2px}

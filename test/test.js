@@ -429,6 +429,62 @@ server.listen(0, async () => {
        navHtml.includes('id="about-tr-version"') &&
        appjs.includes('$("#about-logo")') && appjs.includes("img.src = src.src") &&
        navCss.includes(".about-hero{"));
+    // mid-risk audit fixes: __proto__-safe dictionaries
+    const protoTree = F.folderTree(["/__proto__/x", "/__proto__", "/media/__proto__"]);
+    ok("folder tree __proto__ segment counts, prototype untouched",
+       protoTree.children["__proto__"].count === 2 &&
+       protoTree.children["__proto__"].children.x.count === 1 &&
+       protoTree.children.media.children["__proto__"].count === 1 &&
+       ({}).count === undefined && Object.prototype.count === undefined &&
+       appjs.includes("trackers = Object.create(null)") &&
+       appjs.includes("labels = Object.create(null)"));
+    // config numeric validation: empty skips (never writes 0), integers
+    // rounded, port range, ratio fractional, invalid aborts
+    ok("configNum empty skips, never 0",
+       F.configNum("peer_port", "").skip === true &&
+       F.configNum("speed_limit_down", "  ").skip === true);
+    ok("configNum integer rounding + ratio fractional",
+       F.configNum("download_queue_size", "3.6").value === 4 &&
+       F.configNum("seed_ratio_limit", "1.5").value === 1.5 &&
+       F.configNum("speed_limit_up", "0").value === 0);
+    ok("configNum range + invalid rejected",
+       !!F.configNum("peer_port", "0").error && !!F.configNum("peer_port", "65536").error &&
+       F.configNum("peer_port", "51413").value === 51413 &&
+       !!F.configNum("peer_limit_global", "-1").error &&
+       !!F.configNum("seed_ratio_limit", "-0.5").error &&
+       !!F.configNum("cache_size_mib", "abc").error &&
+       appjs.includes("F.configNum(f[0], v)"));
+    // logout button: hidden unless credentials stored, clears + login card
+    ok("logout button clears credentials back to login",
+       navHtml.includes('id="btn-logout"') && navHtml.includes('title="登出"') &&
+       navHtml.includes('id="btn-logout" type="button"') &&
+       appjs.includes("function updateLogoutBtn()") &&
+       appjs.includes('$("#btn-logout").hidden = !TrRpc.hasCredentials()') &&
+       appjs.includes("TrRpc.clearCredentials();") &&
+       navCss.includes(".top-btn[hidden]{display:none}"));
+    // dialogs close only on success; Enter routed to OK, rename non-empty
+    ok("dialogs close on success only, input kept on failure",
+       (navHtml.match(/data-dlg-ok/g) || []).length === 7 &&
+       !/id="(add|remove|rename|loc|cfg|labels|trackers)-ok" value="ok"/.test(navHtml) &&
+       appjs.includes("function closeDlg(id)") &&
+       appjs.includes('closeDlg("#dlg-add")') && appjs.includes('closeDlg("#dlg-remove")') &&
+       appjs.includes('closeDlg("#dlg-rename")') && appjs.includes('closeDlg("#dlg-location")') &&
+       appjs.includes('closeDlg("#dlg-config")') && appjs.includes('closeDlg("#dlg-labels")') &&
+       appjs.includes('closeDlg("#dlg-trackers")') &&
+       appjs.includes('if (!name) return toast("名称不能为空")') &&
+       appjs.includes('form.querySelector("[data-dlg-ok]")'));
+    // geo flag: escaped cc/name, cache shape validated, no referrer leak
+    ok("geo flag escaped + referrerpolicy + cache validated",
+       appjs.includes('referrerpolicy="no-referrer"') &&
+       appjs.includes("esc(cc)") && appjs.includes("esc(countryName(cc))") &&
+       appjs.includes("/^[A-Z]{2}$/.test(e.c || \"\")") &&
+       appjs.includes("!Array.isArray(c)") &&
+       !appjs.includes("'[data-geo-ip=\"' + ip + '\"]'"));
+    // README warns HTTP is plaintext, HTTPS proxy for untrusted networks
+    const readme = fs2.readFileSync(path2.join(__dirname, "../README.md"), "utf8");
+    ok("README HTTPS warning + logout noted",
+       readme.includes("安全警告") && readme.includes("明文传输") &&
+       readme.includes("HTTPS 反向代理") && readme.includes("登出按钮"));
     console.log("\n--- sample wire requests ---");
     requests.slice(0, 4).forEach(r => console.log(JSON.stringify(r)));
     console.log(`\nALL ${pass} TESTS PASS`);

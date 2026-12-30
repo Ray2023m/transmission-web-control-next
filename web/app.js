@@ -299,7 +299,9 @@ function renderNav(list) {
   var c = { all: list.length, downloading: 0, downloadwait: 0, seeding: 0, seedwait: 0,
     paused: 0, checking: 0, checkwait: 0, active: 0, error: 0, warning: 0 };
   var totalSize = 0;
-  var folderDirs = [], trackers = {}, labels = {};
+  /* Null-prototype dictionaries: a tracker host or label literally
+     named "__proto__" must count like any other key. */
+  var folderDirs = [], trackers = Object.create(null), labels = Object.create(null);
   list.forEach(function (t) {
     totalSize += t.total_size || 0;
     if (t.status === 4) c.downloading++;
@@ -584,10 +586,17 @@ function geoHash(ip) {
   for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
   return "h" + h.toString(16) + "-" + s.length;
 }
-function geoCache() { try { return JSON.parse(localStorage.getItem(GEO_KEY) || "{}"); } catch (e) { return {}; } }
+function geoCache() {
+  /* Cache is untrusted input (same-origin scripts / manual edits):
+     only a plain object counts, entries are validated on read. */
+  try {
+    var c = JSON.parse(localStorage.getItem(GEO_KEY) || "{}");
+    return c && typeof c === "object" && !Array.isArray(c) ? c : {};
+  } catch (e) { return {}; }
+}
 function geoSave(c) {
   var keys = Object.keys(c);
-  if (keys.length > 2000) keys.sort(function (a, b) { return c[a].ts - c[b].ts; }).slice(0, keys.length - 2000).forEach(function (k) { delete c[k]; });
+  if (keys.length > 2000) keys.sort(function (a, b) { return ((c[a] && c[a].ts) || 0) - ((c[b] && c[b].ts) || 0); }).slice(0, keys.length - 2000).forEach(function (k) { delete c[k]; });
   try { localStorage.setItem(GEO_KEY, JSON.stringify(c)); } catch (e) {}
 }
 function geoCountry(ip) {
@@ -614,7 +623,11 @@ function geoHtml(ip) {
   if (!geoEnabled()) return "";
   var cc = geoCountry(ip);
   if (!cc) return "";
-  return '<span class="geo-cell" title="' + cc + '"><img class="flag-rect" src="https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/flags/4x3/' + cc.toLowerCase() + '.svg" alt="" loading="lazy" onerror="this.style.display=\'none\'">' + countryName(cc) + "</span>";
+  /* cc is validated /^[A-Z]{2}$/ on cache read; escape anyway so a
+     tampered cache can never break out of the attribute/URL.
+     referrerpolicy=no-referrer keeps the (possibly intranet) origin
+     from leaking to the flag CDN. */
+  return '<span class="geo-cell" title="' + esc(cc) + '"><img class="flag-rect" referrerpolicy="no-referrer" src="https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/flags/4x3/' + esc(cc.toLowerCase()) + '.svg" alt="" loading="lazy" onerror="this.style.display=\'none\'">' + esc(countryName(cc)) + "</span>";
 }
 function geoPump() {
   if (geoActive >= 3 || !geoQueue.length) return;
@@ -628,7 +641,9 @@ function geoPump() {
     var cc = d && /^[A-Za-z]{2}$/.test(d.countryCode || "") ? d.countryCode.toUpperCase() : "";
     if (cc) {
       var c = geoCache(); c[geoHash(ip)] = { c: cc, ts: Date.now() }; geoSave(c);
-      document.querySelectorAll('[data-geo-ip="' + ip + '"]').forEach(function (el) { el.innerHTML = geoHtml(ip); });
+      document.querySelectorAll("[data-geo-ip]").forEach(function (el) {
+        if (el.dataset.geoIp === ip) el.innerHTML = geoHtml(ip);
+      });
       if (state._detailCache && state._detailCache.tab === "peers") state._detailCache.html = $("#detail-body").innerHTML;
     }
   }).catch(function () {}).then(function () { geoActive--; delete geoPending[ip]; geoPump(); });
@@ -789,8 +804,8 @@ function saveTrackerList(list) {
   /* rpc-spec §3.2: tracker_add/remove/replace DEPRECATED, use tracker_list
      (string, one announce URL per line, blank line between tiers). */
   return rpc("torrent_set", { ids: [state.detailId], tracker_list: list })
-    .then(function () { toast("Tracker 已保存"); state._detailCache = null; state.loaded = false; refresh(); })
-    .catch(function (e) { toastErr("保存 Tracker 失败: ", e); });
+    .then(function () { toast("Tracker 已保存"); state._detailCache = null; state.loaded = false; refresh(); return true; })
+    .catch(function (e) { toastErr("保存 Tracker 失败: ", e); return false; });
 }
 function bindDetail() {
   bindPeerCols();
@@ -832,6 +847,20 @@ function act(method, ids) {
     .catch(function (e) { toastErr("操作失败: ", e); });
 }
 function openDlg(id) { var d = $(id); if (!d.open) d.showModal(); return d; }
+function closeDlg(id) { var d = $(id); if (d && d.open) d.close(); }
+/* Dialog OK buttons are type="button" and close only on success, so a
+   validation/RPC failure keeps the dialog (and the typed input) open.
+   Cancel buttons stay form method="dialog" submits. Implicit submit
+   (Enter in an input) must not close either: route it to the OK
+   button marked data-dlg-ok, or just swallow it. */
+document.querySelectorAll("dialog form").forEach(function (form) {
+  form.addEventListener("submit", function (e) {
+    if (e.submitter) return; // explicit cancel/close button: let it close
+    e.preventDefault();
+    var ok = form.querySelector("[data-dlg-ok]");
+    if (ok) ok.click();
+  });
+});
 
 document.querySelectorAll("button[data-act]").forEach(function (btn) {
   btn.onclick = function () {
@@ -928,28 +957,32 @@ $("#add-ok").onclick = function () {
     }));
   });
   if (!jobs.length) { toast("请填写链接或选择文件"); return; }
+  var btn = $("#add-ok"); btn.disabled = true;
   Promise.all(jobs).then(function (rs) {
     var dup = rs.filter(function (r) { return r.torrent_duplicate; }).length;
     toast("添加完成" + (dup ? "（" + dup + " 个重复）" : ""));
+    closeDlg("#dlg-add");
     state.loaded = false; refresh();
-  }).catch(function (e) { toastErr("添加失败: ", e); });
+  }).catch(function (e) { toastErr("添加失败: ", e); })
+    .then(function () { btn.disabled = false; });
 };
 $("#remove-ok").onclick = function () {
   rpc("torrent_remove", { ids: selectedIds(), delete_local_data: $("#remove-data").checked }) // §3.5
-    .then(function () { state.selected = {}; state.loaded = false; refresh(); })
+    .then(function () { closeDlg("#dlg-remove"); state.selected = {}; state.loaded = false; refresh(); })
     .catch(function (e) { toastErr("删除失败: ", e); });
 };
 $("#rename-ok").onclick = function () {
-  var id = state._renameId;
-  rpc("torrent_rename_path", { ids: [id], path: state.torrents[id].name, name: $("#rename-name").value.trim() }) // §3.7
-    .then(function () { state.loaded = false; refresh(); })
+  var id = state._renameId, name = $("#rename-name").value.trim();
+  if (!name) return toast("名称不能为空");
+  rpc("torrent_rename_path", { ids: [id], path: state.torrents[id].name, name: name }) // §3.7
+    .then(function () { closeDlg("#dlg-rename"); state.loaded = false; refresh(); })
     .catch(function (e) { toastErr("重命名失败: ", e); });
 };
 $("#loc-ok").onclick = function () {
   var dir = $("#loc-dir").value.trim();
   if (!dir) return toast("目录不能为空");
   rpc("torrent_set_location", { ids: selectedIds(), location: dir, move: $("#loc-move").checked }) // §3.6
-    .then(function () { state.loaded = false; refresh(); })
+    .then(function () { closeDlg("#dlg-location"); state.loaded = false; refresh(); })
     .catch(function (e) { toastErr("更改目录失败: ", e); });
 };
 
@@ -1055,20 +1088,30 @@ function openConfig() {
   }).catch(function (e) { toastErr("读取配置失败: ", e); });
 }
 $("#cfg-ok").onclick = function () {
-  var params = {}, s = state.session;
+  var params = {}, s = state.session, invalid = null;
   CONFIG_FIELDS.forEach(function (f) {
+    if (invalid) return;
     var el = $("#cfg-" + f[0]); if (!el) return;
     var v = f[2] === "bool" ? el.checked : el.value.trim();
-    if (f[2] === "num") v = Number(v);
+    if (f[2] === "num") {
+      /* Empty = unchanged (skip, never write 0); integers rounded,
+         port 1-65535, others non-negative; one invalid value aborts
+         the whole save with the dialog left open. */
+      var r = F.configNum(f[0], v);
+      if (r.error) { invalid = f[1] + "：" + r.error; return; }
+      if (r.skip) return;
+      v = r.value;
+    }
     if (v === s[f[0]]) return;
     // never write empty directory/url values back (adaptation requirement)
     if (typeof v === "string" && v === "" && /(_dir|_url|_filename)$/.test(f[0])) return;
-    if (f[2] === "num" && isNaN(v)) return;
     params[f[0]] = v;
   });
-  if (!Object.keys(params).length) { toast("没有改动"); return; }
-  rpc("session_set", params).then(function () { toast("配置已保存"); loadSession(); })
-    .catch(function (e) { toastErr("保存失败: ", e); });
+  if (invalid) { toast(invalid); return; }
+  if (!Object.keys(params).length) { toast("没有改动"); closeDlg("#dlg-config"); return; }
+  rpc("session_set", params).then(function () {
+    toast("配置已保存"); closeDlg("#dlg-config"); loadSession();
+  }).catch(function (e) { toastErr("保存失败: ", e); });
 };
 $("#cfg-port-test").onclick = function () {
   toast("正在测试端口…");
@@ -1184,7 +1227,7 @@ document.addEventListener("keydown", function (e) { if (e.key === "Escape") hide
 $("#labels-ok").onclick = function () {
   var labels = $("#labels-text").value.split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean);
   rpc("torrent_set", { ids: selectedIds(), labels: labels }) // §3.2 labels
-    .then(function () { toast("标签已保存"); state.loaded = false; refresh(); })
+    .then(function () { toast("标签已保存"); closeDlg("#dlg-labels"); state.loaded = false; refresh(); })
     .catch(function (e) { toastErr("保存标签失败: ", e); });
 };
 function openTrackerDlg(addOnly) {
@@ -1203,7 +1246,7 @@ $("#trackers-ok").onclick = function () {
     if (!add.length) return toast("没有新的 Tracker");
     text = (cur ? cur + "\n\n" : "") + add.join("\n\n");
   }
-  saveTrackerList(text);
+  saveTrackerList(text).then(function (ok) { if (ok) closeDlg("#dlg-trackers"); });
 };
 
 /* ---------- tracker replace (single / selected / all) ----------
@@ -1480,12 +1523,26 @@ function hideLogin() {
 }
 function startApp() {
   hideLogin();
+  updateLogoutBtn();
   state.loaded = false;
   refresh().then(setTimer, setTimer);
   appStarted = true;
 }
+/* Logout: Basic Auth is stateless, so this only drops the stored
+   credentials (sessionStorage) and returns to the login card --
+   the shared-computer escape hatch. Button shows only when
+   credentials are actually stored (no-auth instances never see it). */
+function updateLogoutBtn() { $("#btn-logout").hidden = !TrRpc.hasCredentials(); }
+$("#btn-logout").onclick = function () {
+  TrRpc.clearCredentials();
+  state.hadCredentials = false;
+  $("#login-pass").value = "";
+  updateLogoutBtn();
+  showLogin("");
+};
 TrRpc.onUnauthorized(function () {
   // rpc.js has already cleared the stored credentials
+  updateLogoutBtn();
   if (state.loginAttempt) return; // submit handler shows the error
   showLogin(appStarted || state.hadCredentials ? "登录已失效，请重新登录" : "");
 });

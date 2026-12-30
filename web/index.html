@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Transmission WEB 控制器</title>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("trwc-theme")==="light"?"light":"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
-<link rel="stylesheet" href="style.css?v=20261230-sechigh">
+<link rel="stylesheet" href="style.css?v=20261230-secmid">
 </head>
 <body>
 <header id="topbar">
@@ -20,6 +20,7 @@
   <button class="top-btn primary" data-act="tracker-replace" title="替换 Tracker 地址">⇄ 替换 Tracker</button>
   <button class="top-btn icon-only" data-act="config" title="系统配置" aria-label="系统配置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button>
   <button class="top-btn icon-only" id="btn-about" title="关于本主题" aria-label="关于"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button>
+  <button class="top-btn icon-only" id="btn-logout" type="button" title="登出" aria-label="登出" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="m10 8-4 4 4 4M6 12h11"/></svg></button>
 </header>
 <div id="toolbar-row">
   <div id="toolbar">
@@ -121,7 +122,7 @@
     <label>或选择 .torrent 文件<input id="add-file" type="file" accept=".torrent" multiple></label>
     <label>下载目录<input id="add-dir" type="text"></label>
     <label class="chk"><input id="add-paused" type="checkbox"> 添加后暂停</label>
-    <div class="dlg-btns"><button value="cancel">取消</button><button id="add-ok" value="ok">添加</button></div>
+    <div class="dlg-btns"><button value="cancel">取消</button><button type="button" data-dlg-ok id="add-ok">添加</button></div>
   </form>
 </dialog>
 
@@ -129,14 +130,14 @@
   <form method="dialog"><h3>删除种子</h3>
     <p id="remove-text"></p>
     <label class="chk"><input id="remove-data" type="checkbox"> 同时删除本地数据</label>
-    <div class="dlg-btns"><button value="cancel">取消</button><button id="remove-ok" value="ok" class="danger">删除</button></div>
+    <div class="dlg-btns"><button value="cancel">取消</button><button type="button" data-dlg-ok id="remove-ok" class="danger">删除</button></div>
   </form>
 </dialog>
 
 <dialog id="dlg-rename">
   <form method="dialog"><h3>重命名</h3>
     <label>新名称<input id="rename-name" type="text"></label>
-    <div class="dlg-btns"><button value="cancel">取消</button><button id="rename-ok" value="ok">确定</button></div>
+    <div class="dlg-btns"><button value="cancel">取消</button><button type="button" data-dlg-ok id="rename-ok">确定</button></div>
   </form>
 </dialog>
 
@@ -144,7 +145,7 @@
   <form method="dialog"><h3>更改下载目录</h3>
     <label>新目录<input id="loc-dir" type="text"></label>
     <label class="chk"><input id="loc-move" type="checkbox" checked> 移动数据到新目录</label>
-    <div class="dlg-btns"><button value="cancel">取消</button><button id="loc-ok" value="ok">确定</button></div>
+    <div class="dlg-btns"><button value="cancel">取消</button><button type="button" data-dlg-ok id="loc-ok">确定</button></div>
   </form>
 </dialog>
 
@@ -160,7 +161,7 @@
       <button type="button" id="cfg-port-test">测试端口</button>
       <button type="button" id="cfg-blocklist">更新黑名单</button>
       <span class="spacer"></span>
-      <button value="cancel" class="ghost">取消</button><button id="cfg-ok" value="ok" class="primary">保存</button>
+      <button value="cancel" class="ghost">取消</button><button type="button" data-dlg-ok id="cfg-ok" class="primary">保存</button>
     </div>
   </form>
 </dialog>
@@ -185,14 +186,14 @@
 <dialog id="dlg-labels">
   <form method="dialog"><h3>设置用户标签</h3>
     <label>标签（逗号分隔，留空清除）<input id="labels-text" type="text"></label>
-    <div class="dlg-btns"><button value="cancel">取消</button><button id="labels-ok" value="ok">确定</button></div>
+    <div class="dlg-btns"><button value="cancel">取消</button><button type="button" data-dlg-ok id="labels-ok">确定</button></div>
   </form>
 </dialog>
 
 <dialog id="dlg-trackers">
   <form method="dialog"><h3>编辑 Tracker</h3>
     <label>每行一个 announce 地址，空行分隔 tier<textarea id="trackers-text" rows="10"></textarea></label>
-    <div class="dlg-btns"><button value="cancel">取消</button><button id="trackers-ok" value="ok">保存</button></div>
+    <div class="dlg-btns"><button value="cancel">取消</button><button type="button" data-dlg-ok id="trackers-ok">保存</button></div>
   </form>
 </dialog>
 
@@ -232,8 +233,8 @@
 </dialog>
 
 <div id="toast"></div>
-<script src="rpc.js?v=20261230-sechigh"></script>
-<script src="format.js?v=20261230-sechigh"></script>
-<script src="app.js?v=20261230-sechigh"></script>
+<script src="rpc.js?v=20261230-secmid"></script>
+<script src="format.js?v=20261230-secmid"></script>
+<script src="app.js?v=20261230-secmid"></script>
 </body>
 </html>
