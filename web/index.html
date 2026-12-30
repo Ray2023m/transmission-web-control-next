@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Transmission WEB 控制器</title>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("trwc-theme")==="light"?"light":"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
-<link rel="stylesheet" href="style.css?v=20261230-secmid">
+<link rel="stylesheet" href="style.css?v=20261230-auditrest">
 </head>
 <body>
 <header id="topbar">
@@ -118,7 +118,7 @@
 
 <dialog id="dlg-add">
   <form method="dialog"><h3>添加种子</h3>
-    <label>磁力链接 / 种子 URL<textarea id="add-url" rows="3" placeholder="magnet:?xt=urn:btih:… 或 https://…/x.torrent"></textarea></label>
+    <label>磁力链接 / 种子 URL<textarea id="add-url" rows="3" placeholder="每行一个：magnet 链接 / .torrent URL / infohash（v1/v2）"></textarea></label>
     <label>或选择 .torrent 文件<input id="add-file" type="file" accept=".torrent" multiple></label>
     <label>下载目录<input id="add-dir" type="text"></label>
     <label class="chk"><input id="add-paused" type="checkbox"> 添加后暂停</label>
@@ -233,8 +233,8 @@
 </dialog>
 
 <div id="toast"></div>
-<script src="rpc.js?v=20261230-secmid"></script>
-<script src="format.js?v=20261230-secmid"></script>
-<script src="app.js?v=20261230-secmid"></script>
+<script src="rpc.js?v=20261230-auditrest"></script>
+<script src="format.js?v=20261230-auditrest"></script>
+<script src="app.js?v=20261230-auditrest"></script>
 </body>
 </html>

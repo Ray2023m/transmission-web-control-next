@@ -12,6 +12,7 @@
   "use strict";
   var nextId = 1;
   var sessionId = "";
+  var timeoutMs = 15000;
   var endpoint = "../rpc";
   /* No ?rpc= override: a crafted link must never redirect requests
      (which always carry the Basic credentials) to another origin.
@@ -50,13 +51,14 @@
   function rpc(method, params) {
     if (!sameOrigin(endpoint))
       return Promise.reject(new Error("RPC 地址非同源，已拒绝发送凭据"));
+    var reqId = nextId++;
     var body = JSON.stringify({
       jsonrpc: "2.0",
       method: method,
       params: params || {},
-      id: nextId++
+      id: reqId
     });
-    function attempt() {
+    function attempt(retries) {
       var headers = { "Content-Type": "application/json" };
       if (sessionId) headers["X-Transmission-Session-Id"] = sessionId;
       // Always send an Authorization header. Without one, a 401 carrying
@@ -66,14 +68,26 @@
       // (empty user/password) used as the no-credentials placeholder;
       // instances without auth ignore it and answer normally.
       headers["Authorization"] = "Basic " + (authToken || "Og==");
-      return fetch(endpoint, {
+      /* Timeout: a hung request must not wedge the refresh loop
+         (state.refreshing would never release). */
+      var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs) : null;
+      var opts = {
         method: "POST", headers: headers, body: body,
         // do not let browser-cached Basic credentials override ours
         credentials: "omit"
-      }).then(function (resp) {
+      };
+      if (ctrl) opts.signal = ctrl.signal;
+      return fetch(endpoint, opts).then(function (resp) {
+        if (timer) clearTimeout(timer);
         if (resp.status === 409) {
           var sid = resp.headers.get("X-Transmission-Session-Id");
-          if (sid && sid !== sessionId) { sessionId = sid; return attempt(); }
+          /* Cap CSRF retries: a server rotating the session id on every
+             response must not recurse forever. */
+          if (sid && sid !== sessionId && retries < 3) { sessionId = sid; return attempt(retries + 1); }
+          var csrfErr = new Error("RPC 会话握手失败（HTTP 409）");
+          csrfErr.status = 409;
+          throw csrfErr;
         }
         if (resp.status === 401) {
           clearCredentials();
@@ -89,17 +103,26 @@
           throw httpErr;
         }
         return resp.json().then(function (data) {
+          if (data.id !== reqId) throw new Error("RPC 响应 id 不匹配");
           if (data.error) {
-            var e = new Error(data.error.message || "RPC error");
+            /* rpc-spec §2.1: error.data.error_string carries the detail */
+            var detail = data.error.data && data.error.data.error_string;
+            var e = new Error((data.error.message || "RPC error") +
+              (detail && detail !== data.error.message ? "：" + detail : ""));
             e.code = data.error.code;
             e.data = data.error.data;
             throw e;
           }
           return data.result || {};
         });
+      }, function (err) {
+        if (timer) clearTimeout(timer);
+        if (err && err.name === "AbortError")
+          throw new Error("RPC 请求超时（" + Math.round(timeoutMs / 1000) + " 秒）");
+        throw err;
       });
     }
-    return attempt();
+    return attempt(0);
   }
 
   global.TrRpc = {
@@ -108,6 +131,7 @@
     setCredentials: setCredentials,
     clearCredentials: clearCredentials,
     hasCredentials: function () { return !!authToken; },
+    setTimeoutMs: function (ms) { if (ms > 0) timeoutMs = ms; },
     onUnauthorized: function (fn) { unauthorizedHandler = fn; }
   };
 })(typeof window !== "undefined" ? window : globalThis);

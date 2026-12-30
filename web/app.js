@@ -16,7 +16,7 @@ var FIELDS = ["id","name","status","hash_string","total_size","percent_done","ad
   "creator","date_created","comment"];
 var state = { torrents: {}, loaded: false, filter: { type: "status", value: "all" },
   search: "", sortKey: "added_date", sortAsc: false, page: 1, pageSize: 100,
-  selected: {}, detailId: null, detailTab: "general", session: {}, timer: null,
+  selected: {}, _selHash: {}, _cycle: 0, detailId: null, detailTab: "general", session: {}, timer: null,
   loginVisible: false, loginAttempt: false, hadCredentials: false };
 
 function toast(msg) { var t = $("#toast"); t.textContent = msg; t.className = "show";
@@ -29,19 +29,35 @@ function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function
   return { "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]; }); }
 /* Old theme: name tip shows warning text (all trackers failed) and/or
    errorString; partial tracker failures show nothing. */
+function warnOf(t) { // cached per torrent; invalidated on base-field merge
+  if (t._warn === undefined) t._warn = F.warning(t);
+  return t._warn;
+}
 function errText(t) {
-  var msgs = [], w = F.warning(t);
+  var msgs = [], w = warnOf(t);
   if (w) msgs.push(w);
   if (t.error_string && msgs.indexOf(t.error_string) < 0) msgs.push(t.error_string);
   return msgs.join("; ");
 }
 function trackerNames(t) {
+  if (t._trackerNames) return t._trackerNames;
   var names = [];
   (t.tracker_stats || []).forEach(function (st) {
     var n = F.trackerName(st.host || st.announce || "");
     if (n && names.indexOf(n) < 0) names.push(n);
   });
+  t._trackerNames = names;
   return names;
+}
+function searchText(t) {
+  if (!t._searchText) {
+    var hosts = (t.tracker_stats || []).map(function (st) {
+      return st.host || st.announce || "";
+    }).join(" ");
+    t._searchText = (t.name + " " + (t.labels || []).join(" ") + " " +
+      trackerNames(t).join(" ") + " " + hosts).toLowerCase();
+  }
+  return t._searchText;
 }
 function trackerHost(t) { return trackerNames(t).join(";"); }
 function size1(v) { var t = F.size(v), m = t.match(/^(\d+\.\d)\d (\w+)$/);
@@ -58,16 +74,48 @@ var FIELDS_ACTIVE = ["id","status","percent_done","left_until_done","rate_downlo
   "recheck_progress","peers_getting_from_us","peers_sending_to_us","upload_ratio",
   "uploaded_ever","downloaded_ever","error","error_string","done_date","queue_position",
   "activity_date","eta"];
+/* Incremental refresh never re-reads name/labels/dir/tracker_stats, so
+   edits from other clients would stay stale forever: force a full
+   reload every 12 cycles (60s at the fixed 5s interval). */
+var FULL_EVERY = 12;
+function validateSelection() {
+  /* Torrent ids are not stable across daemon restarts (rpc-spec §3.1):
+     after a full reload, drop selections whose id now points at a
+     different hash, so a delete can never hit the wrong torrent. */
+  Object.keys(state.selected).forEach(function (id) {
+    var t = state.torrents[id];
+    if (!t || (state._selHash[id] && t.hash_string &&
+        state._selHash[id] !== t.hash_string)) {
+      delete state.selected[id]; delete state._selHash[id];
+    } else if (t.hash_string) state._selHash[id] = t.hash_string;
+  });
+  if (state.detailId) {
+    var d = state.torrents[state.detailId];
+    if (!d || (state._detailHash && d.hash_string &&
+        state._detailHash !== d.hash_string)) {
+      state.detailId = null; state._detailHash = null; state._detailCache = null;
+    }
+  }
+}
 function loadTorrents() {
-  var incremental = state.loaded;
+  state._cycle++;
+  var incremental = state.loaded && state._cycle % FULL_EVERY !== 0;
   var params = incremental ? { fields: FIELDS_ACTIVE, ids: "recently_active" } : { fields: FIELDS };
   return rpc("torrent_get", params).then(function (r) {
     var hasNew = incremental && (r.torrents || []).some(function (t) { return !state.torrents[t.id]; });
+    if (!incremental) state.torrents = {}; // full reload replaces, drops ghosts
     F.mergeTorrents(state.torrents, r.torrents, r.removed, incremental);
-    (r.removed || []).forEach(function (id) { delete state.selected[id]; });
+    (r.removed || []).forEach(function (id) {
+      delete state.selected[id]; delete state._selHash[id];
+    });
     state.loaded = true;
+    if (!incremental) validateSelection();
     render();
     if (hasNew) { state.loaded = false; return loadTorrents(); }
+    /* Detail tabs (files/peers/trackers) refresh with the cycle too;
+       render() above only replays the cached HTML. */
+    if (state.detailId && state.detailTab !== "general" &&
+        !$("#detail").classList.contains("collapsed")) renderDetail(true);
   }).catch(function (e) { toastErr("加载种子失败: ", e); });
 }
 function updateSubtitle() {
@@ -79,9 +127,14 @@ function updateSubtitle() {
 }
 function applySession(r) {
   state.session = r;
+  if (!F.rpcCompatible(r.rpc_version_semver) && !state._rpcWarned) {
+    state._rpcWarned = true;
+    toast("Transmission RPC 版本 " + (r.rpc_version_semver || "未知") +
+      " 过低，本界面需要 rpc_version_semver ≥ 6.0.0（Transmission 4.1.0）");
+  }
   $("#btn-alt").classList.toggle("on", !!r.alt_speed_enabled);
   if (r.download_dir) rpc("free_space", { path: r.download_dir }).then(function (fs) {
-    state._free = fs.size_bytes === -1 ? "未知" : F.size(fs.size_bytes);
+    state._free = fs.size_bytes == null || fs.size_bytes < 0 ? "未知" : F.size(fs.size_bytes);
     updateSubtitle();
   }).catch(function () {});
 }
@@ -95,6 +148,19 @@ function loadStats() {
   return rpc("session_stats", {}).then(function (r) {
     /* Official web UI _updateStatusbar sums per-torrent rates;
        session_stats download_speed/upload_speed are not used. */
+    var cum = r.cumulative_stats || {};
+    if (state._sessionCount != null && cum.session_count != null &&
+        cum.session_count !== state._sessionCount) {
+      /* Daemon restarted: ids may have been reassigned. Drop the
+         selection/detail and force a full reload next cycle. */
+      state.selected = {}; state._selHash = {};
+      state.detailId = null; state._detailHash = null; state._detailCache = null;
+      state.loaded = false;
+    }
+    if (cum.session_count != null) state._sessionCount = cum.session_count;
+    if (state.loaded && r.torrent_count != null &&
+        r.torrent_count !== Object.keys(state.torrents).length)
+      state.loaded = false; // count drift: full reload next cycle
     state._stats = r; updateSubtitle();
     renderStatistics(r);
   }).catch(function () {});
@@ -164,7 +230,7 @@ function refresh() {
 function all() { return Object.keys(state.torrents).map(function (k) { return state.torrents[k]; }); }
 function matchFilter(t) {
   var f = state.filter;
-  if (state.search && t.name.toLowerCase().indexOf(state.search) < 0) return false;
+  if (state.search && searchText(t).indexOf(state.search) < 0) return false;
   if (f.type === "folder") return F.folderMatch(t.download_dir, f.value); // old theme: node includes subfolders
   if (f.type === "tracker") return trackerNames(t).indexOf(f.value) >= 0;
   if (f.type === "label") return (t.labels || []).indexOf(f.value) >= 0;
@@ -181,7 +247,7 @@ function matchFilter(t) {
     case "checkwait": return t.status === 1;
     case "active": return (t.rate_download || 0) > 0 || (t.rate_upload || 0) > 0;
     case "error": return t.error !== 0;
-    case "warning": return F.warning(t) !== null;
+    case "warning": return warnOf(t) !== null;
   }
   return true;
 }
@@ -313,7 +379,7 @@ function renderNav(list) {
     if (t.status === 1) c.checkwait++;
     if ((t.rate_download || 0) > 0 || (t.rate_upload || 0) > 0) c.active++;
     if (t.error !== 0) c.error++;
-    if (F.warning(t) !== null) c.warning++; // old: overlaps error, not else-if
+    if (warnOf(t) !== null) c.warning++; // old: overlaps error, not else-if
     if (t.download_dir) folderDirs.push({ dir: t.download_dir, size: t.total_size || 0 });
     trackerNames(t).forEach(function (h) {
       if (!trackers[h]) trackers[h] = { count: 0, size: 0, connected: true };
@@ -359,8 +425,11 @@ function renderNav(list) {
     '<div class="nav-item"><span class="nm">-</span></div>';
   group("#nav-trackers", trackers, "tracker");
   group("#nav-labels", labels, "label");
-  document.querySelectorAll(".nav-item[data-type]").forEach(function (el) {
-    el.onclick = function (e) {
+  if (!state._navBound) { // one delegated listener, not per-item rebinding
+    state._navBound = true;
+    $("#left").addEventListener("click", function (e) {
+      var el = e.target.closest ? e.target.closest(".nav-item[data-type]") : null;
+      if (!el) return;
       if (e.target.classList.contains("tree-arrow")) {
         var path = e.target.dataset.path;
         folderExpanded[path] = !e.target.classList.contains("open");
@@ -369,8 +438,8 @@ function renderNav(list) {
         return;
       }
       state.filter = { type: el.dataset.type, value: el.dataset.value }; state.page = 1; render();
-    };
-  });
+    });
+  }
 }
 
 /* ---------- table (columns reference original torrent-fields.json) ---------- */
@@ -381,7 +450,7 @@ var COLS = [
       return size1(t.total_size); } },
   { key: "percent_done", w: 136, label: "进度", fmt: function (t) {
       var p = (t.percent_done || 0) * 100;
-      var cls = t.error !== 0 ? "bar-error" : F.warning(t) ? "bar-warning"
+      var cls = t.error !== 0 ? "bar-error" : warnOf(t) ? "bar-warning"
         : t.status === 0 ? "bar-stop" : (t.status === 1 || t.status === 2) ? "bar-check"
         : (t.status === 5 || t.status === 6) ? "bar-seed" : "bar-download";
       var text = Math.round(t.status === 2 ? (t.recheck_progress || 0) * 100 : p) + "%";
@@ -391,7 +460,7 @@ var COLS = [
         3: ["等待下载", "down"], 4: ["下载中", "down"], 5: ["等待做种", "seed"], 6: ["做种", "seed"] };
       var m = map[t.status] || [STATUS[t.status] || t.status, "paused"];
       if (t.error !== 0) m = ["错误", "error"];
-      else if (F.warning(t)) m = ["警告", "warn"];
+      else if (warnOf(t)) m = ["警告", "warn"];
       return '<span class="status-pill ' + m[1] + '" title="' + esc(errText(t)) + '">' + m[0] + "</span>"; } },
   { key: "rate_download", w: 86, label: "下载速度", cls: "num", fmt: function (t) { return F.speed(t.rate_download); } },
   { key: "rate_upload", w: 86, label: "上传速度", cls: "num", fmt: function (t) { return F.speed(t.rate_upload); } },
@@ -453,9 +522,21 @@ function render() {
       ? t.left_until_done / t.rate_download : (t.left_until_done ? Infinity : 0);
   });
   var k = state.sortKey;
+  function sortValue(t) {
+    switch (k) {
+      case "_peers": case "_seed": return seeders(t);
+      case "_leech": return leechers(t);
+      case "_tracker": return trackerHost(t);
+      case "labels": return (t.labels || []).join(", ");
+      case "upload_ratio": return F.ratioOf(t);
+      default: return t[k];
+    }
+  }
   rows.sort(function (a, b) {
-    var x = a[k], y = b[k];
-    if (typeof x === "string") return state.sortAsc ? x.localeCompare(y) : y.localeCompare(x);
+    var x = sortValue(a), y = sortValue(b);
+    if (typeof x === "string" || typeof y === "string")
+      return state.sortAsc ? String(x || "").localeCompare(String(y || ""))
+        : String(y || "").localeCompare(String(x || ""));
     return state.sortAsc ? (x || 0) - (y || 0) : (y || 0) - (x || 0);
   });
   var pages = Math.max(1, Math.ceil(rows.length / state.pageSize));
@@ -472,6 +553,15 @@ function render() {
      click target; the checkbox click bubbles up to it exactly once. */
   var pageSelected = pageRows.filter(function (t) { return state.selected[t.id]; }).length;
   var pageAllSelected = pageRows.length > 0 && pageSelected === pageRows.length;
+  state._pageRows = pageRows; state._pageAllSelected = pageAllSelected;
+  Object.keys(state.selected).forEach(function (id) {
+    var t = state.torrents[id];
+    if (t && t.hash_string && !state._selHash[id]) state._selHash[id] = t.hash_string;
+  });
+  var headSig = state.sortKey + "|" + state.sortAsc + "|" + pageAllSelected + "|" +
+    (pageSelected > 0 && pageSelected < pageRows.length);
+  if (state._headSig !== headSig) {
+  state._headSig = headSig;
   $("#thead-row").innerHTML = COLS.map(function (c) {
     var arrow = state.sortKey === c.key ? (state.sortAsc ? " ▲" : " ▼") : "";
     return '<th class="' + (c.cls || "") + '" data-key="' + c.key + '" style="width:' + colWidth(c) + 'px"' +
@@ -513,8 +603,9 @@ function render() {
     th.onclick = function (e) {
       if (state._colDraggedAt && Date.now() - state._colDraggedAt < 300) return;
       if (th.dataset.key === "_ck") {
-        pageRows.forEach(function (t) {
-          if (pageAllSelected) delete state.selected[t.id]; else state.selected[t.id] = 1;
+        (state._pageRows || []).forEach(function (t) {
+          if (state._pageAllSelected) { delete state.selected[t.id]; delete state._selHash[t.id]; }
+          else state.selected[t.id] = 1;
         });
         render();
         return;
@@ -524,6 +615,7 @@ function render() {
       render();
     };
   });
+  } // end header rebuild (skipped when signature unchanged)
   var ckAll = $("#ck-all");
   if (ckAll) ckAll.indeterminate = pageSelected > 0 && pageSelected < pageRows.length;
   $("#tbody").innerHTML = pageRows.map(function (t) {
@@ -533,29 +625,38 @@ function render() {
       COLS.map(function (c) {
         if (c.key === "_ck") return '<td class="ctr"><input type="checkbox" class="ck" data-id="' + t.id + '"' + (state.selected[t.id] ? " checked" : "") + "></td>";
         if (c.key === "name") return '<td class="name-cell" title="' + esc(t.name) + (err ? "\n" + esc(err) : "") + '">' +
-          (t.error !== 0 ? '<span class="err">⚠ </span>' : F.warning(t) ? '<span class="warn">⚠ </span>' : "") + esc(t.name) + "</td>";
+          (t.error !== 0 ? '<span class="err">⚠ </span>' : warnOf(t) ? '<span class="warn">⚠ </span>' : "") + esc(t.name) + "</td>";
         return '<td class="' + (c.cls || "") + '">' + (c.fmt ? c.fmt(t) : esc(t[c.key])) + "</td>";
       }).join("") + "</tr>";
   }).join("");
-  document.querySelectorAll("#tbody tr").forEach(function (tr) {
-    tr.onclick = function (e) {
+  if (!state._tbodyBound) { // delegated once; rows rebuild every cycle
+    state._tbodyBound = true;
+    $("#tbody").addEventListener("click", function (e) {
+      var tr = e.target.closest ? e.target.closest("tr[data-id]") : null;
+      if (!tr) return;
       var id = +tr.dataset.id;
       if (e.target.classList.contains("ck")) {
-        if (e.target.checked) state.selected[id] = 1; else delete state.selected[id];
+        if (e.target.checked) state.selected[id] = 1;
+        else { delete state.selected[id]; delete state._selHash[id]; }
         render(); return;
       }
-      state.detailId = id; renderDetail(); render();
-    };
-    tr.oncontextmenu = function (e) {
+      state.detailId = id;
+      state._detailHash = state.torrents[id] ? state.torrents[id].hash_string : null;
+      renderDetail(); render();
+    });
+    $("#tbody").addEventListener("contextmenu", function (e) {
+      var tr = e.target.closest ? e.target.closest("tr[data-id]") : null;
+      if (!tr) return;
       e.preventDefault();
       var id = +tr.dataset.id;
       /* Old theme onRowContextMenu: if nothing checked, check current row;
          existing multi-selection is kept and the menu acts on it. */
       if (!Object.keys(state.selected).length) { state.selected[id] = 1; render(); }
       state.detailId = id;
+      state._detailHash = state.torrents[id] ? state.torrents[id].hash_string : null;
       showCtxMenu(e.clientX, e.clientY);
-    };
-  });
+    });
+  }
   $("#page-info").textContent = state.page + " / " + pages + " 页 · 共 " + rows.length.toLocaleString() + " 个 ·";
   var selCount = Object.keys(state.selected).length;
   /* Selection survives paging/filtering, so offer an explicit clear-all:
@@ -563,7 +664,7 @@ function render() {
   $("#sel-info").innerHTML = "已选 " + selCount + " 个" +
     (selCount ? ' <button id="sel-clear" title="清除全部选择">清除</button>' : "") + " ·";
   var selClear = $("#sel-clear");
-  if (selClear) selClear.onclick = function () { state.selected = {}; render(); };
+  if (selClear) selClear.onclick = function () { state.selected = {}; state._selHash = {}; render(); };
   if (state.detailId && state.torrents[state.detailId]) renderDetail(false);
 }
 function selectedIds() { return Object.keys(state.selected).map(Number); }
@@ -714,6 +815,7 @@ function geoLookup(peers) {
 }
 
 /* ---------- detail panel ---------- */
+var detailSeq = 0;
 function renderDetail(fetchMore) {
   /* Tab highlight updates even with no torrent selected, otherwise the
      tabs look dead until a row is clicked. Only button[data-tab] are
@@ -725,17 +827,19 @@ function renderDetail(fetchMore) {
     b.classList.toggle("on", b.dataset.tab === state.detailTab);
   });
   var t = state.torrents[state.detailId];
-  if (!t) { $("#detail-name").textContent = ""; $("#detail-meta").innerHTML = "";
+  if (!t) { detailSeq++; $("#detail-name").textContent = ""; $("#detail-meta").innerHTML = "";
     $("#detail-body").textContent = "选中一个种子查看详情"; return; }
+  if (t.hash_string) state._detailHash = t.hash_string;
   $("#detail-name").textContent = t.name;
   var dmap = { 0: ["已暂停", "paused"], 4: ["下载中", "down"], 6: ["做种中", "seed"] };
-  var dm = t.error !== 0 ? ["错误", "error"] : F.warning(t) ? ["警告", "warn"]
+  var dm = t.error !== 0 ? ["错误", "error"] : warnOf(t) ? ["警告", "warn"]
     : dmap[t.status] || [STATUS[t.status] || "", "paused"];
   $("#detail-meta").innerHTML = '<span class="status-pill ' + dm[1] + '">' + dm[0] + "</span>" +
     '<span class="detail-sub">' + size1(t.total_size) +
     " · 分享率 " + F.ratio(F.ratioOf(t)) + "</span>";
   var body = $("#detail-body");
   if (state.detailTab === "general") {
+    detailSeq++; // invalidate any pending files/peers/trackers fetch
     var err = errText(t);
     body.innerHTML = '<dl class="kv">' +
       "<dt>名称</dt><dd>" + esc(t.name) + "</dd>" +
@@ -757,9 +861,13 @@ function renderDetail(fetchMore) {
       state._detailCache.tab === state.detailTab) { body.innerHTML = state._detailCache.html; bindDetail(); return; }
   var fields = { files: ["files", "file_stats", "priorities", "wanted"],
                  peers: ["peers"], trackers: ["tracker_stats", "tracker_list"] }[state.detailTab];
+  /* Sequence guard: fast torrent/tab switching must not let a stale
+     response overwrite (or poison the cache of) the current detail. */
+  var seq = ++detailSeq, reqId = t.id, reqTab = state.detailTab;
   rpc("torrent_get", { ids: [t.id], fields: fields }).then(function (r) {
+    if (seq !== detailSeq || state.detailId !== reqId || state.detailTab !== reqTab) return;
     var d = (r.torrents || [])[0] || {}, html = "";
-    if (state.detailTab === "files") {
+    if (reqTab === "files") {
       html = "<table><tr><th></th><th>文件</th><th class=num>大小</th><th class=num>已完成</th><th class=ctr>优先级</th></tr>" +
         (d.files || []).map(function (f, i) {
           var st = (d.file_stats || [])[i] || {};
@@ -768,7 +876,7 @@ function renderDetail(fetchMore) {
             '</td><td class=num>' + F.size(st.bytes_completed) + '</td><td class=ctr>' +
             ["低", "正常", "高"][(st.priority || 0) + 1] + "</td></tr>";
         }).join("") + "</table>";
-    } else if (state.detailTab === "peers") {
+    } else if (reqTab === "peers") {
       html = '<div class="geo-tools"><label><input type="checkbox" id="geo-toggle"' +
         (geoEnabled() ? " checked" : "") + "> 显示 Peer 国家</label>" +
         "<span>开启后会把活跃 Peer 的 IP 发送至 FreeIPAPI 查询国家；默认关闭，不发送任何 IP。</span></div>" +
@@ -795,10 +903,21 @@ function renderDetail(fetchMore) {
             "</td><td>" + esc(s.last_announce_result) + "</td></tr>";
         }).join("") + "</table>";
     }
-    state._detailCache = { id: t.id, tab: state.detailTab, html: html };
+    state._detailCache = { id: reqId, tab: reqTab, html: html };
+    /* Periodic detail refresh must not drop tracker rows the user
+       has just checked for deletion. */
+    var checked = {};
+    body.querySelectorAll(".tracker-ck:checked").forEach(function (ck) {
+      checked[ck.dataset.announce] = 1;
+    });
     body.innerHTML = html; bindDetail();
-    if (state.detailTab === "peers") geoLookup(d.peers);
-  }).catch(function (e) { body.textContent = "加载详情失败: " + e.message; });
+    body.querySelectorAll(".tracker-ck").forEach(function (ck) {
+      if (checked[ck.dataset.announce]) ck.checked = true;
+    });
+    if (reqTab === "peers") geoLookup(d.peers);
+  }).catch(function (e) {
+    if (seq === detailSeq) body.textContent = "加载详情失败: " + e.message;
+  });
 }
 function saveTrackerList(list) {
   /* rpc-spec §3.2: tracker_add/remove/replace DEPRECATED, use tracker_list
@@ -940,11 +1059,12 @@ $("#add-ok").onclick = function () {
   var dir = $("#add-dir").value.trim(), paused = $("#add-paused").checked;
   var url = $("#add-url").value.trim(), files = $("#add-file").files;
   var jobs = [];
-  if (url) {
-    if (/^[0-9a-f]{40}$/i.test(url)) url = "magnet:?xt=urn:btih:" + url;
-    var p = { filename: url, paused: paused }; if (dir) p.download_dir = dir;
+  /* One link per line: magnet / .torrent URL / v1 hash (40 hex or
+     32-char base32) / v2 hash (64 hex). */
+  F.parseAddLinks(url).forEach(function (link) {
+    var p = { filename: link, paused: paused }; if (dir) p.download_dir = dir;
     jobs.push(rpc("torrent_add", p)); // §3.4
-  }
+  });
   Array.prototype.forEach.call(files, function (file) {
     jobs.push(new Promise(function (resolve, reject) {
       var rd = new FileReader();
@@ -958,17 +1078,21 @@ $("#add-ok").onclick = function () {
   });
   if (!jobs.length) { toast("请填写链接或选择文件"); return; }
   var btn = $("#add-ok"); btn.disabled = true;
-  Promise.all(jobs).then(function (rs) {
-    var dup = rs.filter(function (r) { return r.torrent_duplicate; }).length;
-    toast("添加完成" + (dup ? "（" + dup + " 个重复）" : ""));
-    closeDlg("#dlg-add");
-    state.loaded = false; refresh();
-  }).catch(function (e) { toastErr("添加失败: ", e); })
-    .then(function () { btn.disabled = false; });
+  /* allSettled: one bad link must not hide that the rest were added. */
+  Promise.allSettled(jobs).then(function (rs) {
+    var okRs = rs.filter(function (r) { return r.status === "fulfilled"; });
+    var dup = okRs.filter(function (r) { return r.value.torrent_duplicate; }).length;
+    var failed = rs.length - okRs.length;
+    toast("添加完成 " + (okRs.length - dup) + " 个" +
+      (dup ? "，重复 " + dup + " 个" : "") +
+      (failed ? "，失败 " + failed + " 个" : ""));
+    if (!failed) closeDlg("#dlg-add");
+    if (okRs.length) { state.loaded = false; refresh(); }
+  }).then(function () { btn.disabled = false; });
 };
 $("#remove-ok").onclick = function () {
   rpc("torrent_remove", { ids: selectedIds(), delete_local_data: $("#remove-data").checked }) // §3.5
-    .then(function () { closeDlg("#dlg-remove"); state.selected = {}; state.loaded = false; refresh(); })
+    .then(function () { closeDlg("#dlg-remove"); state.selected = {}; state._selHash = {}; state.loaded = false; refresh(); })
     .catch(function (e) { toastErr("删除失败: ", e); });
 };
 $("#rename-ok").onclick = function () {
@@ -1003,7 +1127,8 @@ var CONFIG_FIELDS = [
   ["port_forwarding_enabled", "端口转发 UPnP/NAT-PMP", "bool"],
   ["dht_enabled", "DHT", "bool"], ["pex_enabled", "PeX", "bool"], ["lpd_enabled", "本地发现 LPD", "bool"],
   ["encryption", "加密", "select:required,preferred,allowed"],
-  ["cache_size_mib", "缓存 MiB", "num"],
+  /* 缓存字段已弃用（rpc-spec §4.1，Transmission 5.0 移除，官方要求
+     客户端立即停用），不再暴露或写入。 */
   ["blocklist_enabled", "启用黑名单", "bool"], ["blocklist_url", "黑名单 URL", "text"]
 ];
 /* Config dialog layout (preview redesign): info bar + grouped rows,
@@ -1033,7 +1158,7 @@ var CONFIG_GROUPS = [
   ["网络与高级", [
     ["num", "peer_port", ""], ["bool", "port_forwarding_enabled"],
     ["bool2", "dht_enabled", "pex_enabled"], ["bool", "lpd_enabled"],
-    ["select", "encryption"], ["num", "cache_size_mib", ""],
+    ["select", "encryption"],
     ["bool", "blocklist_enabled"], ["text", "blocklist_url"]
   ]]
 ];
@@ -1115,8 +1240,14 @@ $("#cfg-ok").onclick = function () {
 };
 $("#cfg-port-test").onclick = function () {
   toast("正在测试端口…");
-  rpc("port_test", {}).then(function (r) { toast(r.port_is_open ? "端口开放" : "端口未开放"); })
-    .catch(function (e) { toastErr("端口测试失败: ", e); });
+  /* rpc-spec §4.4: omitting ip_protocol is the pre-4.1 behaviour
+     (whichever protocol the OS picked, "frankly not very useful");
+     test IPv4 and IPv6 explicitly and report both. */
+  Promise.all(["ipv4", "ipv6"].map(function (p) {
+    return rpc("port_test", { ip_protocol: p }).then(function (r) {
+      return p.toUpperCase() + (r.port_is_open ? " 开放" : " 未开放");
+    }, function () { return p.toUpperCase() + " 测试失败"; });
+  })).then(function (parts) { toast("端口：" + parts.join(" · ")); });
 };
 $("#cfg-blocklist").onclick = function () {
   rpc("blocklist_update", {}).then(function (r) { toast("黑名单已更新，共 " + r.blocklist_size + " 条"); })
@@ -1244,7 +1375,9 @@ $("#trackers-ok").onclick = function () {
     var add = text.split("\n").map(function (l) { return l.trim(); })
       .filter(function (l) { return /^[a-z]+:\/\//i.test(l) && !existing[l]; });
     if (!add.length) return toast("没有新的 Tracker");
-    text = (cur ? cur + "\n\n" : "") + add.join("\n\n");
+    /* Blank line separates tiers (rpc-spec §3.2): added trackers form
+       ONE new tier together, not one tier each. */
+    text = (cur ? cur + "\n\n" : "") + add.join("\n");
   }
   saveTrackerList(text).then(function (ok) { if (ok) closeDlg("#dlg-trackers"); });
 };
@@ -1357,13 +1490,15 @@ function previewTrackerReplace() {
     (r.torrents || []).forEach(function (t) {
       var res = F.applyTrackerRules(t.tracker_list || "", parsed.rules);
       if (!res.hits) return; // no hit: never written back
-      plan.push({ id: t.id, name: t.name, list: res.list, hits: res.hits });
+      plan.push({ id: t.id, name: t.name, list: res.list, hits: res.hits,
+        orig: t.tracker_list || "" });
       hitLines += res.hits;
       res.examples.forEach(function (ex) {
         if (examples.length < 5) examples.push({ name: t.name, from: ex.from, to: ex.to });
       });
     });
     state._trPlan = plan;
+    state._trRules = parsed.rules;
     var scanned = (r.torrents || []).length;
     if (!plan.length) {
       trResetPreview("扫描 " + scanned + " 个种子，未找到符合条件的 Tracker。");
@@ -1386,20 +1521,44 @@ function previewTrackerReplace() {
   });
 }
 function execTrackerReplace() {
-  var plan = state._trPlan;
+  var plan = state._trPlan, rules = state._trRules;
   if (!plan || !plan.length) return Promise.resolve(null);
   state._trPlan = null; // one preview, one execution
   var btn = $("#tr-exec");
   btn.disabled = true;
-  var doneTorrents = 0, doneLines = 0, failed = 0, i = 0;
+  var doneTorrents = 0, doneLines = 0, failed = 0, changed = 0, i = 0;
+  $("#tr-preview").textContent = "执行前复核 Tracker…";
+  /* Re-read before writing: if another client changed a torrent's
+     tracker_list after preview, re-apply the rule to the CURRENT
+     list (or skip when it no longer matches) instead of overwriting
+     their change with the stale previewed list. */
+  return rpc("torrent_get", { ids: plan.map(function (p) { return p.id; }),
+    fields: ["id", "tracker_list"] }).then(function (r) {
+    var current = {};
+    (r.torrents || []).forEach(function (t) { current[t.id] = t.tracker_list || ""; });
+    var finalPlan = [];
+    plan.forEach(function (item) {
+      if (!(item.id in current)) { changed++; return; }
+      if (current[item.id] === item.orig) { finalPlan.push(item); return; }
+      var res = F.applyTrackerRules(current[item.id], rules);
+      if (!res.hits) { changed++; return; }
+      finalPlan.push({ id: item.id, name: item.name, list: res.list, hits: res.hits });
+    });
+    plan = finalPlan;
+    return step();
+  }).catch(function (e) {
+    $("#tr-preview").textContent = "复核失败，未执行：" + (e && e.message ? e.message : e);
+    return null;
+  });
   function step() {
     if (i >= plan.length) {
       var msg = "替换完成：改了 " + doneTorrents + " 个种子、" + doneLines + " 条 Tracker" +
+        (changed ? "，" + changed + " 个因预览后被修改已跳过" : "") +
         (failed ? "，" + failed + " 个失败" : "") + "。";
       $("#tr-preview").textContent = msg;
       toast(msg);
       state._detailCache = null; state.loaded = false; refresh();
-      return { torrents: doneTorrents, lines: doneLines, failed: failed };
+      return { torrents: doneTorrents, lines: doneLines, failed: failed, changed: changed };
     }
     var item = plan[i++];
     $("#tr-preview").textContent = "正在执行 " + i + " / " + plan.length + "…";
@@ -1408,7 +1567,6 @@ function execTrackerReplace() {
             function () { failed++; })
       .then(step);
   }
-  return Promise.resolve().then(step);
 }
 $("#tr-preview-btn").onclick = function () { previewTrackerReplace(); };
 $("#tr-exec").onclick = function () { execTrackerReplace(); };
@@ -1446,7 +1604,14 @@ $("#login-theme").onclick = toggleTheme;
 applyTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
 
 /* ---------- misc wiring ---------- */
-$("#search").oninput = function () { state.search = this.value.trim().toLowerCase(); state.page = 1; render(); };
+var searchTimer = null;
+$("#search").oninput = function () {
+  var v = this.value.trim().toLowerCase();
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(function () {
+    state.search = v; state.page = 1; render();
+  }, 150);
+};
 $("#page-prev").onclick = function () { if (state.page > 1) { state.page--; render(); } };
 $("#page-next").onclick = function () { state.page++; render(); };
 $("#page-size").onchange = function () { state.pageSize = +this.value; state.page = 1; render(); };

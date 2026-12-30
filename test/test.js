@@ -249,10 +249,10 @@ server.listen(0, async () => {
     ok("header checkbox reflects page selection (unselect works)",
        appjs.includes("pageSelected === pageRows.length") && appjs.includes("ckAll.indeterminate"));
     ok("select-all toggle is state-based on whole header cell (cancel works)",
-       appjs.includes("if (pageAllSelected) delete state.selected[t.id]") &&
+       appjs.includes("if (state._pageAllSelected)") && appjs.includes("(state._pageRows || [])") &&
        appjs.includes("取消全选本页") && !appjs.includes("ckAll.onchange"));
     ok("explicit clear-selection button for cross-page selection",
-       appjs.includes('id="sel-clear"') && appjs.includes("state.selected = {}; render();"));
+       appjs.includes('id="sel-clear"') && appjs.includes("state.selected = {}; state._selHash = {}; render();"));
     ok("static assets cache-busted so replaced web files take effect",
        navHtml.includes("app.js?v=") && navHtml.includes("style.css?v="));
     ok("column width drag persisted with bounds + dblclick reset",
@@ -261,7 +261,7 @@ server.listen(0, async () => {
        navCss.includes("#torrent-table{table-layout:fixed}") && navCss.includes(".col-resize{position:absolute"));
     ok("context menu old items + close behaviors",
        appjs.includes('id="ctx-menu"')===false && navHtml.includes('id="ctx-menu"') &&
-       ["队列排到最前","复制磁力链接到剪切板","设置标签","编辑 Tracker","oncontextmenu"].every(x=>appjs.includes(x)) &&
+       ["队列排到最前","复制磁力链接到剪切板","设置标签","编辑 Tracker",'addEventListener("contextmenu"'].every(x=>appjs.includes(x)) &&
        appjs.includes('e.key === "Escape"'));
     ok("tracker edit uses tracker_list not deprecated",
        appjs.includes("tracker_list: list") && !/tracker_(add|remove|replace)\s*:/.test(appjs));
@@ -289,27 +289,30 @@ server.listen(0, async () => {
     ok("size binary units old theme", F.size(1024) === "1.00 KB" && F.size(1536 * 1024) === "1.50 MB" && F.size(2 * 1024 ** 4) === "2.00 TB");
     ok("speed official: 0 / floor / MB / GB", F.speed(0) === "0 kB/s" && F.speed(999) === "0 kB/s" && F.speed(1500) === "1 kB/s" && F.speed(999949000) === "999.95 MB/s" && F.speed(1500000000) === "1.5 GB/s");
     const warnPartial = { tracker_stats: [
-      { last_announce_succeeded: false, announce_state: 3, last_announce_result: "timeout" },
-      { last_announce_succeeded: true, announce_state: 3, last_announce_result: "Success" }] };
+      { last_announce_succeeded: false, announce_state: 3, last_announce_time: 100, last_announce_result: "timeout" },
+      { last_announce_succeeded: true, announce_state: 3, last_announce_time: 100, last_announce_result: "Success" }] };
     const warnAll = { tracker_stats: [
-      { last_announce_succeeded: false, announce_state: 3, last_announce_result: "timeout" },
-      { last_announce_succeeded: false, announce_state: 1, last_announce_result: "429" }] };
+      { last_announce_succeeded: false, announce_state: 3, last_announce_time: 100, last_announce_result: "timeout" },
+      { last_announce_succeeded: false, announce_state: 1, last_announce_time: 100, last_announce_result: "429" }] };
     const warnInactive = { tracker_stats: [
       { last_announce_succeeded: false, announce_state: 0, last_announce_result: "" }] };
     ok("warning only when all trackers failed", F.warning(warnPartial) === null && F.warning(warnAll) === "timeout;429" && F.warning(warnInactive) === null);
-    ok("peer counts summed + clamped", (() => { const pc = F.peerCounts({ tracker_stats: [
-      { seeder_count: 3, leecher_count: -5 }, { seeder_count: 4, leecher_count: 2 }] });
-      return pc.seeders === 7 && pc.leechers === 0; })());
+    ok("peer counts max valid, -1 unknown ignored (no double count)", (() => {
+      const pc = F.peerCounts({ tracker_stats: [
+        { seeder_count: 100, leecher_count: -1 }, { seeder_count: 90, leecher_count: 5 }] });
+      const none = F.peerCounts({ tracker_stats: [{ seeder_count: -1, leecher_count: -1 }] });
+      return pc.seeders === 100 && pc.leechers === 5 &&
+        none.seeders === 0 && none.leechers === 0; })());
     ok("tracker name prefix stripped", F.trackerName("tracker.example.com") === "example.com" && F.trackerName("www.pt.example.org:443") === "pt.example.org");
     ok("remaining old口径", F.remaining({ rate_download: 1000, left_until_done: 3661000, total_size: 1 }) === "1h 1m 1s " && F.remaining({ rate_download: 0, left_until_done: 5, total_size: 1 }) === "∞" && F.remaining({ rate_download: 0, left_until_done: 0, total_size: 1 }) === "0s ");
     ok("ratio no activity -> -1", F.ratioOf({ uploaded_ever: 0, downloaded_ever: 0, upload_ratio: 0 }) === -1 && F.ratioOf({ uploaded_ever: 1, downloaded_ever: 0, upload_ratio: 2 }) === 2);
     ok("folder tree sizes summed", F.folderTree([{ dir: "/media/a", size: 100 }, { dir: "/media/b", size: 50 }]).children.media.size === 150);
     ok("nav counts exact status + wait children", appjs.includes("c.downloading++") && appjs.includes('case "downloading": return t.status === 4') && appjs.includes('"downloadwait", "seedwait"') === false && appjs.includes("等待中"));
-    ok("warning count overlaps error", appjs.includes("if (F.warning(t) !== null) c.warning++"));
+    ok("warning count overlaps error", appjs.includes("if (warnOf(t) !== null) c.warning++"));
     ok("total speed summed per torrent official", appjs.includes("sumDown += t.rate_download") && !appjs.includes("r.download_speed"));
     ok("complete size column old口径", appjs.includes('label: "已完成"') && appjs.includes("t._complete = Math.max(0"));
     ok("left nav no horizontal clipping", navCss.includes("overflow-x:hidden") && navCss.includes(".nav-item .nm{flex:1;min-width:0"));
-    ok("statistics preview labels/duration/zero", appjs.includes('"累计上传"') && appjs.includes("statSize(st.uploaded_bytes)") && appjs.includes('v === 0 ? "0.00"') && F.duration(541*86400+22*3600+6*60+8) === "541d 22h 6m 8s" && F.duration(3600+55*60+9) === "1h 55m 9s" && F.duration(0) === "");
+    ok("statistics preview labels/duration/zero", appjs.includes('"累计上传"') && appjs.includes("statSize(st.uploaded_bytes)") && appjs.includes('v === 0 ? "0.00"') && F.duration(541*86400+22*3600+6*60+8) === "541d 22h 6m 8s" && F.duration(3600+55*60+9) === "1h 55m 9s" && F.duration(0) === "0s");
     ok("detail toggle double chevron at split right, flips up", navHtml.indexOf('id="detail-toggle"') > navHtml.indexOf('id="detail-split"') && navHtml.indexOf('id="detail-toggle"') > navHtml.indexOf('id="detail-tabs"') && (navHtml.match(/<polyline/g) || []).length >= 2 && navCss.includes("#detail-split{position:relative;height:10px") && navCss.includes("#detail-toggle{width:34px;height:26px;flex:none;display:flex;align-items:center;justify-content:center") && navCss.includes("border-radius:999px") && navCss.includes("#detail-toggle.up svg{transform:rotate(180deg)}") && appjs.includes('toggle.classList.toggle("up", c)') && appjs.includes('toggle.addEventListener("pointerdown"'));
     ok("logo icon leftmost in topbar before add button", navHtml.indexOf('id="logo-icon"') > navHtml.indexOf('id="topbar"') && navHtml.indexOf('id="logo-icon"') < navHtml.indexOf('data-act="add"') && navHtml.includes('src="data:image/png;base64,') && navCss.includes("#logo-icon{width:48px;height:48px"));
     ok("preview topbar single row, toolbar row below", navCss.includes("#topbar{display:flex;align-items:center") && navHtml.indexOf('id="logo-icon"') < navHtml.indexOf('id="title"') && navHtml.indexOf('id="toolbar-row"') > navHtml.indexOf('</header>') && navHtml.indexOf('data-act="add"') < navHtml.indexOf('id="toolbar-row"'));
@@ -485,6 +488,91 @@ server.listen(0, async () => {
     ok("README HTTPS warning + logout noted",
        readme.includes("安全警告") && readme.includes("明文传输") &&
        readme.includes("HTTPS 反向代理") && readme.includes("登出按钮"));
+    // ---- remaining audit fixes ----
+    ok("size sub-KB shows bytes", F.size(512) === "512 B" && F.size(1) === "1 B" &&
+       F.size(1023) === "1023 B" && F.size(1024) === "1.00 KB");
+    ok("warning: never-announced tracker does not warn",
+       F.warning({ tracker_stats: [{ last_announce_succeeded: false, announce_state: 3,
+         last_announce_time: 0, last_announce_result: "" }] }) === null &&
+       F.warning({ tracker_stats: [
+         { last_announce_succeeded: false, announce_state: 3, last_announce_time: 100, last_announce_result: "timeout" },
+         { last_announce_succeeded: false, announce_state: 3, last_announce_time: 0, last_announce_result: "" }] }) === null);
+    ok("rpcCompatible needs semver >= 6.0.0",
+       F.rpcCompatible("6.0.1") === true && F.rpcCompatible("6.1.0") === true &&
+       F.rpcCompatible("5.0.0") === false && F.rpcCompatible("") === false &&
+       F.rpcCompatible(undefined) === false &&
+       appjs.includes("F.rpcCompatible(r.rpc_version_semver)"));
+    ok("parseAddLinks multi-line magnet/url/v1/v2/base32",
+       JSON.stringify(F.parseAddLinks(
+         "magnet:?xt=urn:btih:abc\n" + "a".repeat(40) + "\n" + "B".repeat(64) +
+         "\n" + "c".repeat(32) + "\nhttps://x.example/y.torrent\n\n")) ===
+       JSON.stringify(["magnet:?xt=urn:btih:abc",
+         "magnet:?xt=urn:btih:" + "a".repeat(40),
+         "magnet:?xt=urn:btmh:1220" + "b".repeat(64),
+         "magnet:?xt=urn:btih:" + "C".repeat(32),
+         "https://x.example/y.torrent"]) &&
+       appjs.includes("F.parseAddLinks(url)") && appjs.includes("Promise.allSettled(jobs)"));
+    ok("merge unseen zeroes peers too, base update drops derived caches", (() => {
+      const c2 = { 1: { id: 1, name: "A", rate_download: 0, rate_upload: 0,
+        peers_getting_from_us: 3, peers_sending_to_us: 2,
+        _warn: "x", _trackerNames: ["a"], _searchText: "a" } };
+      F.mergeTorrents(c2, [], [], true);
+      const zeroed = c2[1].peers_getting_from_us === 0 && c2[1].peers_sending_to_us === 0;
+      F.mergeTorrents(c2, [{ id: 1, labels: ["pt"] }], [], true);
+      return zeroed && c2[1]._warn === undefined && c2[1]._searchText === undefined;
+    })());
+    ok("periodic full refresh + selection hash validation + restart detection",
+       appjs.includes("var FULL_EVERY = 12") &&
+       appjs.includes("state._cycle % FULL_EVERY !== 0") &&
+       appjs.includes("function validateSelection()") &&
+       appjs.includes("state._selHash[id] !== t.hash_string") &&
+       appjs.includes("cum.session_count !== state._sessionCount") &&
+       appjs.includes("r.torrent_count !== Object.keys(state.torrents).length"));
+    ok("detail seq guard + tab refresh each cycle + checked preserved",
+       appjs.includes("var seq = ++detailSeq") &&
+       appjs.includes("seq !== detailSeq || state.detailId !== reqId") &&
+       appjs.includes('state.detailTab !== "general"') &&
+       appjs.includes("renderDetail(true)") &&
+       appjs.includes('body.querySelectorAll(".tracker-ck:checked")'));
+    ok("tracker replace exec re-reads and re-applies before writing",
+       appjs.includes("state._trRules = parsed.rules") &&
+       appjs.includes("orig: t.tracker_list") &&
+       appjs.includes("F.applyTrackerRules(current[item.id], rules)") &&
+       appjs.includes("因预览后被修改已跳过"));
+    ok("tracker add one tier, port_test both protocols, cache field gone",
+       appjs.includes('add.join("\\n")') && !appjs.includes('add.join("\\n\\n")') &&
+       appjs.includes('["ipv4", "ipv6"].map') &&
+       appjs.includes("ip_protocol: p") &&
+       !appjs.includes("cache_size_mib"));
+    ok("search matches tracker/labels, computed columns sort, debounce+delegation",
+       appjs.includes("function searchText(t)") &&
+       appjs.includes("searchText(t).indexOf(state.search)") &&
+       appjs.includes('case "_peers": case "_seed": return seeders(t)') &&
+       appjs.includes('case "_tracker": return trackerHost(t)') &&
+       appjs.includes('case "labels": return (t.labels || []).join(", ")') &&
+       appjs.includes("searchTimer = setTimeout") &&
+       appjs.includes('$("#tbody").addEventListener("click"') &&
+       appjs.includes('$("#left").addEventListener("click"') &&
+       appjs.includes("state._headSig !== headSig"));
+    ok("rpc timeout + 409 retry cap + id check + error_string detail",
+       rpcjs.includes("AbortController") && rpcjs.includes("retries < 3") &&
+       rpcjs.includes("data.id !== reqId") &&
+       rpcjs.includes("data.error.data.error_string"));
+    // rpc timeout behaviour against a hanging server
+    await (async () => {
+      const http2 = require("http");
+      const hang = http2.createServer((req, res) => { /* never respond */ });
+      await new Promise(r => hang.listen(0, r));
+      globalThis.TrRpc.setEndpoint(`http://127.0.0.1:${hang.address().port}/transmission/rpc`);
+      globalThis.TrRpc.setTimeoutMs(60);
+      let timedOut = false;
+      try { await rpc("session_get", {}); }
+      catch (e) { timedOut = /超时/.test(e.message); }
+      globalThis.TrRpc.setTimeoutMs(15000);
+      globalThis.TrRpc.setEndpoint(`http://127.0.0.1:${port}/transmission/rpc`);
+      hang.close();
+      ok("rpc request times out instead of hanging refresh", timedOut);
+    })();
     console.log("\n--- sample wire requests ---");
     requests.slice(0, 4).forEach(r => console.log(JSON.stringify(r)));
     console.log(`\nALL ${pass} TESTS PASS`);

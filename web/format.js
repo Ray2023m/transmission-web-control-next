@@ -7,6 +7,7 @@
   function formatSize(bytes) {
     if (bytes == null || isNaN(bytes) || bytes < 0) return "-";
     if (bytes === 0) return "0 B";
+    if (bytes < 1024) return Math.round(bytes) + " B";
     var units = ["KB", "MB", "GB", "TB", "PB"], i = 0;
     while (i < units.length - 1 && bytes >= 1000 * Math.pow(1024, i + 1)) i++;
     return (bytes / Math.pow(1024, i + 1)).toFixed(2) + " " + units[i];
@@ -55,7 +56,7 @@
     if (h) parts.push(h + "h");
     if (m) parts.push(m + "m");
     if (s) parts.push(s + "s");
-    return parts.join(" ");
+    return parts.length ? parts.join(" ") : "0s";
   }
   /* Old theme folders grouping (transmission.torrents.js splitid +
      system.js appendFolder): downloadDir is split into path segments and
@@ -96,17 +97,21 @@
   function mergeTorrents(existing, incoming, removed, incremental) {
     var seen = {};
     (incoming || []).forEach(function (t) {
-      existing[t.id] = Object.assign({}, existing[t.id], t); seen[t.id] = 1;
+      var merged = Object.assign({}, existing[t.id], t);
+      /* Derived caches (warning/tracker names/search text) must not
+         survive a base-field update from another client. */
+      if ("tracker_stats" in t || "labels" in t || "name" in t || "download_dir" in t) {
+        delete merged._warn; delete merged._trackerNames; delete merged._searchText;
+      }
+      existing[t.id] = merged; seen[t.id] = 1;
     });
     (removed || []).forEach(function (id) { delete existing[id]; });
     if (incremental) {
       Object.keys(existing).forEach(function (id) {
         if (seen[id]) return;
         var t = existing[id];
-        if (t.rate_download || t.rate_upload) {
-          t.rate_download = 0; t.rate_upload = 0;
-          t.peers_getting_from_us = 0; t.peers_sending_to_us = 0;
-        }
+        t.rate_download = 0; t.rate_upload = 0;
+        t.peers_getting_from_us = 0; t.peers_sending_to_us = 0;
       });
     }
     return existing;
@@ -121,7 +126,10 @@
     if (!stats.length) return null;
     var warnings = [];
     stats.forEach(function (st) {
-      if (!st.last_announce_succeeded && st.announce_state !== 0)
+      /* Never-announced trackers (last_announce_time 0) have not failed
+         yet; counting them warned on every freshly added torrent. */
+      if (!st.last_announce_succeeded && st.announce_state !== 0 &&
+          (st.last_announce_time || 0) > 0)
         warnings.push(st.last_announce_result || "");
     });
     if (warnings.length !== stats.length) return null;
@@ -136,13 +144,17 @@
     if (["www", "tracker", "announce"].indexOf(parts[0]) >= 0) parts.shift();
     return parts.join(".");
   }
-  /* Old theme: seeder/leecher counts are SUMMED over trackers, clamped >= 0. */
+  /* Seeder/leecher counts: trackers report the same swarm, so summing
+     double-counts multi-tracker torrents; take the max valid report.
+     -1 means unknown (rpc-spec tracker_stats) and must not drag the
+     total down. */
   function peerCounts(t) {
     var seed = 0, leech = 0;
     (t.tracker_stats || []).forEach(function (st) {
-      seed += st.seeder_count || 0; leech += st.leecher_count || 0;
+      if (st.seeder_count > seed) seed = st.seeder_count;
+      if (st.leecher_count > leech) leech = st.leecher_count;
     });
-    return { seeders: Math.max(0, seed), leechers: Math.max(0, leech) };
+    return { seeders: seed, leechers: leech };
   }
   /* Old theme remainingTime: leftUntilDone / rateDownload, 0 when done,
      infinity when no download rate. Formatted like getTotalTime. */
@@ -217,6 +229,26 @@
           return "/" + (random ? maskSecret(seg) : seg);
         });
   }
+  /* rpc-spec §5: JSON-RPC 2.0 + snake_case arrived at rpc_version_semver
+     6.0.0 (Transmission 4.1.0). Older daemons answer the old protocol,
+     so warn instead of failing with cryptic field errors. Missing or
+     unparsable version is treated as incompatible. */
+  function rpcCompatible(semver) {
+    var m = /^(\d+)\.(\d+)\.(\d+)/.exec(String(semver || ""));
+    return !!m && Number(m[1]) >= 6;
+  }
+  /* Parse the add dialog textarea: one link per line. Accepts magnet
+     links, .torrent URLs, v1 infohash (40 hex or 32-char base32) and
+     v2 infohash (64 hex -> urn:btmh:1220<hash>, BEP 52 multihash). */
+  function parseAddLinks(text) {
+    return String(text || "").split(/\r?\n/).map(function (l) { return l.trim(); })
+      .filter(Boolean).map(function (l) {
+        if (/^[0-9a-f]{40}$/i.test(l)) return "magnet:?xt=urn:btih:" + l;
+        if (/^[0-9a-f]{64}$/i.test(l)) return "magnet:?xt=urn:btmh:1220" + l.toLowerCase();
+        if (/^[a-z2-7]{32}$/i.test(l)) return "magnet:?xt=urn:btih:" + l.toUpperCase();
+        return l;
+      });
+  }
   /* Validate one numeric session_set field (config dialog). Empty
      input means "leave unchanged" (skip), never Number("") === 0
      written back as port/limit 0. seed_ratio_limit is the only
@@ -236,5 +268,5 @@
       return v < 1 || v > 65535 ? { error: "端口须在 1–65535 之间" } : { value: v };
     return v < 0 ? { error: "不能为负数" } : { value: v };
   }
-  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch, mergeTorrents: mergeTorrents, warning: torrentWarning, trackerName: trackerName, peerCounts: peerCounts, remaining: remaining, ratioOf: ratioOf, trackerHost: trackerHost, applyTrackerRules: applyTrackerRules, maskTracker: maskTracker, configNum: configNum };
+  global.TrFormat = { size: formatSize, speed: formatSpeed, ratio: formatRatio, time: formatTime, eta: formatEta, duration: formatDuration, folderTree: folderTree, folderMatch: folderMatch, mergeTorrents: mergeTorrents, warning: torrentWarning, trackerName: trackerName, peerCounts: peerCounts, remaining: remaining, ratioOf: ratioOf, trackerHost: trackerHost, applyTrackerRules: applyTrackerRules, maskTracker: maskTracker, configNum: configNum, rpcCompatible: rpcCompatible, parseAddLinks: parseAddLinks };
 })(typeof window !== "undefined" ? window : globalThis);
